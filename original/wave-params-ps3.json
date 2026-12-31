@@ -1,0 +1,295 @@
+{
+  "source": {
+    "firmware": "4.91",
+    "module": "lines.qrc / spline.elf + particles.elf",
+    "notes": [
+      "PUP header + version.txt measured locally (image 68392, 206187676 bytes, MD5 3694EB3FB8D9915C112E6AB41A60C69F = 4.91 CEX)",
+      "4.90 and 4.91 CEX changelogs do not list lines.qrc; late-4.x MD5 261CD31A2516EF85A6D3B584C9BD02C5 still stands",
+      "MNU scalars from psdevwiki Lines.qrc examples tagged firmware 4.76",
+      "late-4.x lines.qrc wiki row 4.60-4.89 MD5 261CD31A2516EF85A6D3B584C9BD02C5",
+      "b300 is a LINE1 proxy (16 floats); slots 0-3 are the published 4-scalar blend (DAMPING LENGTH TENSION SPACING*0.001); slots 4-15 have no traced consumer",
+      "b380 is null; no public 8704-byte dump exists (2026-09-18 sweep)",
+      "month 2-stop plates are best-fit reconstructions (MIT linkev dds tool), NOT Sony DDS",
+      "working-view camera; FOVY 71.846 is MNU, eye/lookAt are not RSX-dumped"
+    ]
+  },
+  "display": { "width": 1280, "height": 720 },
+  "time": { "unit": "seconds", "timestepXmb": 2 },
+  "spline": {
+    "tableEntries": 361,
+    "kernelIters": 8,
+    "b300Bytes": 64,
+    "b380Bytes": 8704,
+    "b300Proxy": [0.0001, 0.306001, 0.25, 0.407658, 0.701917, 0.638971, 2, 0.0998587, 5.67726, 2.82755, -0.469999, -1.33509, -7.67933, -1.08844, -6.40287, 18.1208],
+    "b380": null,
+    "mesh": { "uCount": 96, "vCount": 16 }
+  },
+  "camera": {
+    "kind": "working-view",
+    "eye": [0, 0.95, 6.15],
+    "lookAt": [0, -0.12, -2.4],
+    "up": [0, 1, 0],
+    "fovyDeg": 71.846,
+    "aspect": 1.7777777777777777,
+    "near": 0.1,
+    "far": 200
+  },
+  "line1": {
+    "state": 1,
+    "shader": 1,
+    "damping": 0.0001,
+    "length": 0.306001,
+    "tension": 0.25,
+    "spacing": 407.658,
+    "thinness": 1,
+    "brightness": 0.701917,
+    "mipmapBias": 1.86707,
+    "fresnel": 0.638971,
+    "falloff": 1.00318,
+    "timestep": 2,
+    "perturbation": 0.0998587,
+    "pos": [-7.67933, -1.08844, -6.40287],
+    "ang": [-0.994157, 0.0867576, 0.065364],
+    "angRotDeg": 18.1208,
+    "end": [3, 0.4, 0.2],
+    "ffdScale1": [5.67726, 1.00077, 1],
+    "ffdScale2": [2.82755, 1.27579, 2.88782],
+    "ffdOffset": [0, -0.469999, 0],
+    "ffdParam1": -1.33509
+  },
+  "background": {
+    "stops": [
+      [1, 1, 1],
+      [1, 1, 1],
+      [0.847347, 0.846155, 0.846448],
+      [0.92487, 0.922603, 0.922933]
+    ],
+    "fovyDeg": 71.846,
+    "colourShader": 0,
+    "nightBlend": 0,
+    "night2dayBegin": 4,
+    "night2dayEnd": 6,
+    "day2nightBegin": 18,
+    "day2nightEnd": 20,
+    "daySpread": 1
+  },
+  "hdr": {
+    "enabled": true,
+    "exposure": 1.05,
+    "whiteLevel": 0.899181,
+    "glareLevel": 1.10245,
+    "glareThresh": 0.738857
+  },
+  "particles": {
+    "emitPerFrame": 16.6539,
+    "emitProb": 0.479115,
+    "emitVelMin": 0.15064,
+    "emitVelMul": 0.19,
+    "emitConeDeg": 51.8695,
+    "agingSpeed": 0.00285223,
+    "agingVariance": 0.493003,
+    "friction": 0.030551,
+    "gravity": -0.000068,
+    "wind": [0.340188, 0, 0.35],
+    "brownianScale": 0.225311,
+    "deltaTime": 0.0088883,
+    "sizeMiddle": 0.0536233,
+    "sizeNear": 0.0772033,
+    "sizeFar": 0.874062,
+    "globalAlpha": 1,
+    "glare": 0.159705
+  },
+  "particlesUi": {
+    "brownian": 0.6,
+    "iconWind": 11.3877,
+    "iconWindScl": [0, 1],
+    "dpadScale": [1, 0],
+    "dpadRotMax": 0.000116654
+  },
+  "environments": {
+    "yoake": {
+      "line1": {
+        "spacing": 407.671,
+        "brightness": 1.12108,
+        "fresnel": 0.463044,
+        "falloff": 0.294154,
+        "timestep": 2,
+        "posX": -8.2,
+        "ffdScale2X": 3.2
+      },
+      "hdr": { "exposure": 1.1, "whiteLevel": 0.999878, "glareLevel": 1.5, "glareThresh": 0.8 }
+    },
+    "day": {
+      "line1": { "timestep": 2, "posX": -8.2, "ffdScale2X": 3.2 },
+      "hdr": {}
+    },
+    "higure": {
+      "line1": {
+        "spacing": 408.298,
+        "brightness": 1.06,
+        "fresnel": 0.501002,
+        "falloff": 0.048,
+        "timestep": 2,
+        "posX": -8.2,
+        "ffdParam1": -1.83395,
+        "ffdScale2X": 3.2,
+        "ffdScale2Y": 1.2,
+        "ffdScale2Z": 3
+      },
+      "hdr": { "exposure": 1.2, "glareLevel": 1.1, "glareThresh": 0.8 }
+    },
+    "night": {
+      "line1": {
+        "spacing": 408.298,
+        "brightness": 0.9,
+        "fresnel": 0.52,
+        "falloff": 0.048,
+        "timestep": 2,
+        "posX": -8.2,
+        "angRotDeg": 10,
+        "ffdParam1": -1.83395,
+        "ffdScale2X": 3.2,
+        "ffdScale2Y": 1.2,
+        "ffdScale2Z": 3
+      },
+      "hdr": { "exposure": 1.41, "whiteLevel": 0.999878, "glareLevel": 1.33, "glareThresh": 0.699812 }
+    },
+    "black": {
+      "line1": {
+        "damping": 0.0003,
+        "spacing": 402.611,
+        "brightness": 0.506754,
+        "fresnel": 1.05552,
+        "falloff": 2.27705
+      }
+    },
+    "bright": {
+      "line1": { "spacing": 407.669, "brightness": 1.12128, "fresnel": 0.463044, "falloff": 0.294391 }
+    },
+    "coldboot1": {
+      "line1": {
+        "spacing": 357.46,
+        "brightness": 0.512099,
+        "fresnel": 2,
+        "falloff": 0.900768,
+        "timestep": 2,
+        "perturbation": 0,
+        "posZ": -7,
+        "ffdParam1": -2
+      },
+      "hdr": { "exposure": 1.64, "whiteLevel": 1, "glareLevel": 1.74, "glareThresh": 0.2 }
+    },
+    "gameboot1": {
+      "line1": {
+        "spacing": 407.941,
+        "brightness": 1.09386,
+        "fresnel": 0.479816,
+        "falloff": 0.190247,
+        "perturbation": 0.0967888,
+        "posZ": -6.4,
+        "ffdScale2Y": 1.20511,
+        "ffdScale2Z": 2.96023,
+        "ffdParam1": -1.73301
+      }
+    },
+    "initial_setting": {
+      "line1": {
+        "spacing": 408.3,
+        "brightness": 0,
+        "fresnel": 1,
+        "falloff": 1,
+        "perturbation": 0.1,
+        "ffdScale2Y": 1.2,
+        "ffdScale2Z": 3,
+        "ffdParam1": -1.83395
+      }
+    },
+    "welcome1": {
+      "line1": { "timestep": 2, "posX": -8.2 },
+      "hdr": { "exposure": 3.40362, "whiteLevel": 1000, "glareLevel": 100, "glareThresh": 100 }
+    },
+    "music_1": {
+      "line1": {
+        "timestep": 3.72102,
+        "posX": -7.5,
+        "posZ": -5.2,
+        "angRotDeg": 13.1208,
+        "ffdScale2X": 3.2
+      }
+    }
+  },
+  "themes": [
+    {
+      "month": 1,
+      "filter": [0.796, 0.796, 0.796],
+      "day": { "angleDeg": 90.25, "start": [0.773, 0.773, 0.773], "end": [0.788, 0.788, 0.788] },
+      "night": { "angleDeg": 89.75, "start": [0.710, 0.710, 0.710], "end": [0, 0, 0] }
+    },
+    {
+      "month": 2,
+      "filter": [0.847, 0.749, 0.102],
+      "day": { "angleDeg": 67, "start": [0.796, 0.620, 0.051], "end": [0.859, 0.839, 0.161] },
+      "night": { "angleDeg": 93.75, "start": [0.776, 0.737, 0.502], "end": [0, 0, 0] }
+    },
+    {
+      "month": 3,
+      "filter": [0.427, 0.698, 0.090],
+      "day": { "angleDeg": 106, "start": [0.557, 0.745, 0.157], "end": [0.408, 0.659, 0.086] },
+      "night": { "angleDeg": 90.25, "start": [0.596, 0.667, 0.443], "end": [0, 0, 0] }
+    },
+    {
+      "month": 4,
+      "filter": [0.882, 0.494, 0.604],
+      "day": { "angleDeg": 136.75, "start": [0.847, 0.714, 0.714], "end": [0.906, 0.259, 0.459] },
+      "night": { "angleDeg": 90.25, "start": [0.831, 0.682, 0.714], "end": [0.039, 0.031, 0.031] }
+    },
+    {
+      "month": 5,
+      "filter": [0.090, 0.533, 0.086],
+      "day": { "angleDeg": 1.5, "start": [0.075, 0.424, 0.075], "end": [0.094, 0.612, 0.094] },
+      "night": { "angleDeg": 116, "start": [0.188, 0.463, 0.188], "end": [0.043, 0.012, 0.043] }
+    },
+    {
+      "month": 6,
+      "filter": [0.604, 0.380, 0.784],
+      "day": { "angleDeg": 148.75, "start": [0.776, 0.471, 0.933], "end": [0.404, 0.302, 0.631] },
+      "night": { "angleDeg": 91, "start": [0.820, 0.639, 0.882], "end": [0, 0, 0] }
+    },
+    {
+      "month": 7,
+      "filter": [0.008, 0.804, 0.780],
+      "day": { "angleDeg": 26.5, "start": [0, 0.655, 0.573], "end": [0.039, 0.941, 0.937] },
+      "night": { "angleDeg": 109.75, "start": [0.063, 0.506, 0.486], "end": [0.067, 0, 0] }
+    },
+    {
+      "month": 8,
+      "filter": [0.047, 0.463, 0.753],
+      "day": { "angleDeg": 62.5, "start": [0, 0, 0.373], "end": [0.129, 0.851, 1] },
+      "night": { "angleDeg": 69.5, "start": [0.078, 0.624, 0.690], "end": [0, 0, 0.122] }
+    },
+    {
+      "month": 9,
+      "filter": [0.706, 0.267, 0.753],
+      "day": { "angleDeg": 148.5, "start": [0.573, 0.173, 0.608], "end": [0.851, 0.384, 0.925] },
+      "night": { "angleDeg": 51, "start": [0.455, 0, 0.600], "end": [0.047, 0, 0.043] }
+    },
+    {
+      "month": 10,
+      "filter": [0.898, 0.655, 0.031],
+      "day": { "angleDeg": 128.5, "start": [0.890, 0.592, 0.059], "end": [0.878, 0.733, 0.008] },
+      "night": { "angleDeg": 89.75, "start": [0.847, 0.557, 0], "end": [0, 0, 0] }
+    },
+    {
+      "month": 11,
+      "filter": [0.529, 0.357, 0.118],
+      "day": { "angleDeg": 90, "start": [0.451, 0.267, 0.078], "end": [0.604, 0.463, 0.184] },
+      "night": { "angleDeg": 90, "start": [0.514, 0.337, 0.125], "end": [0.071, 0.078, 0.067] }
+    },
+    {
+      "month": 12,
+      "filter": [0.890, 0.255, 0.165],
+      "day": { "angleDeg": 170.5, "start": [0.925, 0.267, 0.176], "end": [0.839, 0.247, 0.169] },
+      "night": { "angleDeg": 118.25, "start": [0.616, 0.231, 0.173], "end": [0, 0, 0.012] }
+    }
+  ]
+}

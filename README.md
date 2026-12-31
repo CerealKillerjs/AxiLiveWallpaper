@@ -29,8 +29,16 @@ Everything runs on your computer. The wallpaper loads only its own local files a
 
 Placing a window behind the desktop icons depends on the Windows version. If Explorer restarts or rebuilds its layers, the wallpaper closes and you have to apply it again. Several screens with different scaling have not been tested.
 
+## Build
+
+You need Windows, Node 24 and Visual Studio Build Tools 2022.
+
+1. Download [Microsoft.Web.WebView2 1.0.4402.50](https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4402.50/microsoft.web.webview2.1.0.4402.50.nupkg) as `deps/Microsoft.Web.WebView2.1.0.4402.50.nupkg` and extract it into `deps/WebView2`.
+2. Run `Build.ps1`. The program is created in `dist`.
+3. To create the installer, run `installer/build.sh <version> dist <output folder>` on Linux or WSL with NSIS installed.
+
 ## Credits
 
 The shaders and particles are adapted from [linkev/PlayStation-3-XMB](https://github.com/linkev/PlayStation-3-XMB) (MIT, see `THIRD-PARTY-NOTICES.txt`).
 
-The wave imitates the look of the PlayStation 3 menu. Its colours are approximations. Some of its numeric settings follow values documented publicly for that console, and no licence is claimed for them. This project is not affiliated with or endorsed by Sony Interactive Entertainment. PlayStation is a trademark of Sony Interactive Entertainment Inc.
+The wave imitates the look of the PlayStation 3 menu. In `original/wave-params-ps3.json`, the colours are approximations, but several numeric settings (such as tension, thickness, brightness and field of view) are values from PlayStation 3 firmware 4.76 as documented on psdevwiki. No licence is claimed for them. This project is not affiliated with or endorsed by Sony Interactive Entertainment. PlayStation is a trademark of Sony Interactive Entertainment Inc.
