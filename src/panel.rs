@@ -82,10 +82,11 @@ const RATE: i32 = 103;
 const SCREEN: i32 = 104;
 const PARTICLES: i32 = 105;
 const CLOCK: i32 = 106;
-const AUTO_PAUSE: i32 = 107;
-const STARTUP: i32 = 108;
+const MONITOR: i32 = 107;
+const AUTO_PAUSE: i32 = 108;
+const STARTUP: i32 = 109;
 /// Rows of the panel, and how many of them are lists.
-const ROWS: i32 = 9;
+const ROWS: i32 = 10;
 const LISTS: i32 = 5;
 const PREVIEW: i32 = 110;
 const APPLY: i32 = 111;
@@ -199,7 +200,7 @@ impl Panel {
                 left: 0,
                 top: 0,
                 right: panel.px(500),
-                bottom: panel.px(560),
+                bottom: panel.px(590),
             };
             let _ = AdjustWindowRectExForDpi(&mut r, style, false, WS_EX_CONTROLPARENT, dpi as u32);
             center(window, &mut r);
@@ -289,9 +290,11 @@ impl Panel {
         self.check(PARTICLES, "Polvo de luz", look.particles);
         row(6, "Reloj");
         self.check(CLOCK, "Marcar la hora con las barras", self.loaded.clock);
-        row(7, "Rendimiento en juegos");
+        row(7, "Monitor");
+        self.check(MONITOR, "Mostrar CPU, GPU y RAM", self.loaded.monitor);
+        row(8, "Rendimiento en juegos");
         self.check(AUTO_PAUSE, "Pausar en pantalla completa", self.loaded.auto_pause);
-        row(8, "Inicio de Windows");
+        row(9, "Inicio de Windows");
         self.check(
             STARTUP,
             "Abrir en la bandeja al iniciar sesión",
@@ -413,18 +416,18 @@ impl Panel {
             }
         }
         for (id, x, y, w) in [
-            (PREVIEW, 24, 389, 140),
-            (APPLY, 174, 389, 190),
-            (STOP, 374, 389, 102),
-            (PAUSE, 24, 437, 180),
-            (HIDE, 215, 437, 150),
-            (EXIT, 374, 437, 102),
+            (PREVIEW, 24, 419, 140),
+            (APPLY, 174, 419, 190),
+            (STOP, 374, 419, 102),
+            (PAUSE, 24, 467, 180),
+            (HIDE, 215, 467, 150),
+            (EXIT, 374, 467, 102),
         ] {
             set_font(id, fonts.text);
             place(id, px(x), px(y), px(w), px(36));
         }
         set_font(STATUS, fonts.text);
-        place(STATUS, px(24) + pad, px(492), px(450) - pad, px(56));
+        place(STATUS, px(24) + pad, px(522), px(450) - pad, px(56));
         let _ = unsafe { InvalidateRect(Some(self.window), None, true) };
     }
 
@@ -708,6 +711,7 @@ impl Panel {
         Settings {
             background: self.background(),
             clock: self.checked(CLOCK),
+            monitor: self.checked(MONITOR),
             look: Look {
                 month: self.selected(MONTH) as u32 + 1,
                 environment: self.selected(MOMENT).min(ENVIRONMENTS.len() - 1),
@@ -988,7 +992,7 @@ impl Panel {
                 let info = unsafe { &mut *(lparam.0 as *mut MINMAXINFO) };
                 info.ptMinTrackSize = POINT {
                     x: self.px(516),
-                    y: self.px(595),
+                    y: self.px(625),
                 };
                 return done;
             }

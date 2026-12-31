@@ -4,6 +4,7 @@
 pub mod desktop;
 pub mod drift;
 pub mod gpu;
+pub mod monitor;
 pub mod panel;
 pub mod player;
 pub mod settings;

@@ -25,6 +25,8 @@ pub struct Settings {
     pub background: Background,
     /// The bars of Deriva tell the hour.
     pub clock: bool,
+    /// A card with the load of the processor, the graphics card and the memory.
+    pub monitor: bool,
     /// The wave, and the frame rate of any background.
     pub look: Look,
     pub all_screens: bool,
@@ -38,6 +40,7 @@ impl Default for Settings {
         Self {
             background: Background::Wave,
             clock: false,
+            monitor: false,
             look: Look {
                 month: 9,
                 environment: 4,
@@ -75,7 +78,7 @@ impl Settings {
 
     fn json(&self) -> String {
         format!(
-            r#"{{"month":{},"environment":"{}","fps":{},"particles":{},"allScreens":{},"autoPause":{},"applyOnLogin":{},"background":"{}","clock":{}}}"#,
+            r#"{{"month":{},"environment":"{}","fps":{},"particles":{},"allScreens":{},"autoPause":{},"applyOnLogin":{},"background":"{}","clock":{},"monitor":{}}}"#,
             self.look.month,
             ENVIRONMENTS[self.look.environment],
             self.look.fps,
@@ -88,6 +91,7 @@ impl Settings {
                 Background::Drift => "drift",
             },
             self.clock,
+            self.monitor,
         )
     }
 
@@ -115,6 +119,7 @@ impl Settings {
                 _ => Background::Wave,
             },
             clock: flag("clock", default.clock),
+            monitor: flag("monitor", default.monitor),
             look: Look {
                 month: number("month").map_or(default.look.month, |m| m.clamp(1, 12) as u32),
                 environment: ENVIRONMENTS
@@ -211,6 +216,7 @@ mod tests {
         let settings = Settings {
             background: Background::Drift,
             clock: true,
+            monitor: true,
             look: Look {
                 month: 3,
                 environment: 0,

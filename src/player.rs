@@ -29,6 +29,10 @@ use crate::{
         world::{World, ease},
     },
     gpu::FORMAT,
+    monitor::{
+        sensors::Sensors,
+        widget::{self, Widget},
+    },
     settings::{Background, Settings},
     wave::{
         self,
@@ -55,6 +59,8 @@ struct Shared {
     paused: AtomicBool,
     size: AtomicU64,
     dpi: AtomicU32,
+    /// The top right corner for the monitor, in pixels.
+    corner: AtomicU64,
     /// The refresh rate of the screen may have changed.
     display: AtomicBool,
     frames: AtomicU32,
@@ -71,13 +77,22 @@ impl Drop for Shared {
     }
 }
 
+/// Where the background goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    pub size: (u32, u32),
+    /// The top right corner that the user sees free, in pixels of the window.
+    pub corner: (u32, u32),
+    pub dpi: u32,
+}
+
 pub struct Player {
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Player {
-    pub fn new(window: HWND, owner: HWND, id: usize, settings: Settings, size: (u32, u32), dpi: u32) -> Result<Self> {
+    pub fn new(window: HWND, owner: HWND, id: usize, settings: Settings, place: Place) -> Result<Self> {
         let shared = Arc::new(Shared {
             window: window.0 as isize,
             owner: owner.0 as isize,
@@ -86,8 +101,9 @@ impl Player {
             wake: unsafe { CreateEventW(None, false, false, None)? },
             stop: AtomicBool::new(false),
             paused: AtomicBool::new(false),
-            size: AtomicU64::new(pack(size)),
-            dpi: AtomicU32::new(dpi),
+            size: AtomicU64::new(pack(place.size)),
+            dpi: AtomicU32::new(place.dpi),
+            corner: AtomicU64::new(pack(place.corner)),
             display: AtomicBool::new(false),
             frames: AtomicU32::new(0),
             error: Mutex::default(),
@@ -109,9 +125,10 @@ impl Player {
         }
     }
 
-    pub fn resize(&self, size: (u32, u32), dpi: u32) {
-        self.shared.size.store(pack(size), Relaxed);
-        self.shared.dpi.store(dpi, Relaxed);
+    pub fn move_to(&self, place: Place) {
+        self.shared.size.store(pack(place.size), Relaxed);
+        self.shared.dpi.store(place.dpi, Relaxed);
+        self.shared.corner.store(pack(place.corner), Relaxed);
         self.wake();
     }
 
@@ -158,8 +175,8 @@ fn pack(size: (u32, u32)) -> u64 {
 
 /// The animation, which survives when the graphics driver restarts.
 enum Motion {
-    Wave(Spline),
-    Drift(World),
+    Wave(Box<Spline>),
+    Drift(Box<World>),
 }
 
 enum Renderer {
@@ -174,6 +191,7 @@ struct Clock {
     /// Milliseconds since the entrance began.
     entrance: f64,
     last: Option<Instant>,
+    sensors: Option<Sensors>,
 }
 
 /// Milliseconds that Deriva takes to appear.
@@ -200,15 +218,17 @@ fn seed() -> u32 {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     now.map_or(1, |t| t.as_millis() as u32)
 }
+
 fn run(shared: &Shared) {
     let mut clock = Clock {
         motion: match shared.settings.background {
-            Background::Wave => Motion::Wave(Spline::new()),
-            Background::Drift => Motion::Drift(World::new(seed(), shared.settings.clock)),
+            Background::Wave => Motion::Wave(Box::default()),
+            Background::Drift => Motion::Drift(Box::new(World::new(seed(), shared.settings.clock))),
         },
         time: 0.0,
         entrance: 0.0,
         last: None,
+        sensors: shared.settings.monitor.then(Sensors::start),
     };
     let mut restarts = 0;
     loop {
@@ -261,6 +281,15 @@ fn play(shared: &Shared, clock: &mut Clock) -> Result<()> {
         },
         _ => None,
     };
+    let accent = match clock.motion {
+        Motion::Wave(_) => widget::WHITE,
+        Motion::Drift(_) => widget::CYAN,
+    };
+    // Without Direct2D the background still works.
+    let mut widget = clock
+        .sensors
+        .as_ref()
+        .and_then(|_| Widget::new(renderer.device(), accent).ok());
     let timer = Timer::new()?;
     let mut pace = Pace::new(shared.settings.look.fps, refresh_rate(window));
     let mut deadline: Option<Instant> = None;
@@ -280,6 +309,9 @@ fn play(shared: &Shared, clock: &mut Clock) -> Result<()> {
         }
         if wanted != size {
             output = None;
+            if let Some(widget) = &mut widget {
+                widget.release();
+            }
             let (w, h) = ((wanted >> 32) as u32, wanted as u32);
             unsafe { chain.ResizeBuffers(0, w, h, DXGI_FORMAT_UNKNOWN, flags)? };
             size = wanted;
@@ -330,6 +362,18 @@ fn play(shared: &Shared, clock: &mut Clock) -> Result<()> {
                 renderer.draw(&world.moment(hour(), fade, pixels), output, pixels, pace.period)?;
             }
             _ => unreachable!("the renderer is made for the motion"),
+        }
+        if let (Some(widget), Some(sensors)) = (&mut widget, &clock.sensors) {
+            let corner = shared.corner.load(Relaxed);
+            widget.draw(
+                output,
+                ((corner >> 32) as f32, corner as u32 as f32),
+                // Large screens at 100 % would leave it too small to read from afar.
+                (shared.dpi.load(Relaxed) as f32 / 96.0).max(pixels.1 as f32 / 1152.0),
+                &sensors.latest(),
+                elapsed.min(0.1),
+                ease(clock.entrance / DRIFT_ENTRANCE_MS) as f32,
+            )?;
         }
         let shown = unsafe { chain.Present(pace.interval, DXGI_PRESENT(0)) };
         shown.ok()?;
