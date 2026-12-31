@@ -2,24 +2,15 @@
 
 use std::ffi::c_void;
 
-use windows::{
-    Win32::{
-        Foundation::HMODULE,
-        Graphics::{
-            Direct3D::*,
-            Direct3D11::*,
-            Dxgi::{Common::*, IDXGIDevice1},
-        },
-    },
-    core::{Interface, Result},
-};
-
 use super::{
     look::{SPARKS, Shade, sparks},
     spline::{HEIGHT, Spline, WIDTH},
 };
-
-pub const FORMAT: DXGI_FORMAT = DXGI_FORMAT_B8G8R8A8_UNORM;
+use crate::gpu::{self, FORMAT, made, write_rows};
+use windows::{
+    Win32::Graphics::{Direct3D::*, Direct3D11::*, Dxgi::Common::*},
+    core::Result,
+};
 
 /// The browser smooths the edges of the ribbon with four samples per pixel.
 const SAMPLES: DXGI_SAMPLE_DESC = DXGI_SAMPLE_DESC { Count: 4, Quality: 0 };
@@ -120,21 +111,9 @@ macro_rules! shader {
     };
 }
 
-/// The out parameter of a Direct3D call that succeeded.
-fn made<T>(call: impl FnOnce(&mut Option<T>) -> Result<()>) -> Result<T> {
-    let mut out = None;
-    call(&mut out)?;
-    out.ok_or_else(|| windows::Win32::Foundation::E_POINTER.into())
-}
-
 impl Renderer {
     pub fn new() -> Result<Self> {
-        // The software renderer is the last resort, for computers without a usable graphics driver.
-        let (device, context) =
-            create_device(D3D_DRIVER_TYPE_HARDWARE).or_else(|_| create_device(D3D_DRIVER_TYPE_WARP))?;
-        // Waiting frames only add delay.
-        unsafe { device.cast::<IDXGIDevice1>()?.SetMaximumFrameLatency(1)? };
-
+        let (device, context) = gpu::device()?;
         let d = &device;
         let (vertices, indices) = grid();
         unsafe {
@@ -161,33 +140,8 @@ impl Renderer {
                 )
             })?;
             let heights_view = made(|o| d.CreateShaderResourceView(&heights, None, Some(o)))?;
-            let constants = made(|o| {
-                d.CreateBuffer(
-                    &D3D11_BUFFER_DESC {
-                        ByteWidth: size_of::<Frame>() as u32,
-                        Usage: D3D11_USAGE_DYNAMIC,
-                        BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
-                        CPUAccessFlags: D3D11_CPU_ACCESS_WRITE.0 as u32,
-                        ..Default::default()
-                    },
-                    None,
-                    Some(o),
-                )
-            })?;
-            let sampler = made(|o| {
-                d.CreateSamplerState(
-                    &D3D11_SAMPLER_DESC {
-                        Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR,
-                        AddressU: D3D11_TEXTURE_ADDRESS_CLAMP,
-                        AddressV: D3D11_TEXTURE_ADDRESS_CLAMP,
-                        AddressW: D3D11_TEXTURE_ADDRESS_CLAMP,
-                        ComparisonFunc: D3D11_COMPARISON_NEVER,
-                        MaxLOD: f32::MAX,
-                        ..Default::default()
-                    },
-                    Some(o),
-                )
-            })?;
+            let constants = gpu::constants::<Frame>(d)?;
+            let sampler = gpu::linear_sampler(d)?;
             let raster = made(|o| {
                 d.CreateRasterizerState(
                     &D3D11_RASTERIZER_DESC {
@@ -319,31 +273,6 @@ impl Renderer {
     }
 }
 
-fn create_device(kind: D3D_DRIVER_TYPE) -> Result<(ID3D11Device, ID3D11DeviceContext)> {
-    let (mut device, mut context) = (None, None);
-    // Only one thread uses the device, and this drawing is too light for driver worker threads.
-    let base = D3D11_CREATE_DEVICE_SINGLETHREADED | D3D11_CREATE_DEVICE_BGRA_SUPPORT;
-    let quiet = base | D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS;
-    let mut create = |flags| unsafe {
-        D3D11CreateDevice(
-            None,
-            kind,
-            HMODULE::default(),
-            flags,
-            Some(&[D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0]),
-            D3D11_SDK_VERSION,
-            Some(&mut device),
-            None,
-            Some(&mut context),
-        )
-    };
-    create(quiet).or_else(|_| create(base))?;
-    match (device, context) {
-        (Some(device), Some(context)) => Ok((device, context)),
-        _ => Err(windows::Win32::Foundation::E_POINTER.into()),
-    }
-}
-
 /// A flat sheet over the whole screen. The triangles keep the order of the original strips,
 /// because the ribbon is translucent and folds over itself.
 fn grid() -> (Vec<[f32; 2]>, Vec<u16>) {
@@ -415,23 +344,4 @@ unsafe fn blend(device: &ID3D11Device, src: D3D11_BLEND, dest: D3D11_BLEND) -> R
 
 unsafe fn bind_vertices(context: &ID3D11DeviceContext, buffer: &ID3D11Buffer, stride: usize) {
     unsafe { context.IASetVertexBuffers(0, 1, Some(&Some(buffer.clone())), Some(&(stride as u32)), Some(&0)) }
-}
-
-/// Replaces the contents of a dynamic resource, `row` elements at a time.
-unsafe fn write_rows<T: Copy>(
-    context: &ID3D11DeviceContext,
-    resource: &ID3D11Resource,
-    data: &[T],
-    row: usize,
-) -> Result<()> {
-    let mut map = D3D11_MAPPED_SUBRESOURCE::default();
-    unsafe {
-        context.Map(resource, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut map))?;
-        for (i, from) in data.chunks_exact(row).enumerate() {
-            let to = map.pData.byte_add(i * map.RowPitch as usize).cast::<T>();
-            to.copy_from_nonoverlapping(from.as_ptr(), row);
-        }
-        context.Unmap(resource, 0);
-    }
-    Ok(())
 }

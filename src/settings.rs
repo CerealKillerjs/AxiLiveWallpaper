@@ -13,8 +13,19 @@ use crate::{
     wave::look::{ENVIRONMENTS, Look},
 };
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Background {
+    #[default]
+    Wave,
+    Drift,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
+    pub background: Background,
+    /// The bars of Deriva tell the hour.
+    pub clock: bool,
+    /// The wave, and the frame rate of any background.
     pub look: Look,
     pub all_screens: bool,
     pub auto_pause: bool,
@@ -25,6 +36,8 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            background: Background::Wave,
+            clock: false,
             look: Look {
                 month: 9,
                 environment: 4,
@@ -62,7 +75,7 @@ impl Settings {
 
     fn json(&self) -> String {
         format!(
-            r#"{{"month":{},"environment":"{}","fps":{},"particles":{},"allScreens":{},"autoPause":{},"applyOnLogin":{}}}"#,
+            r#"{{"month":{},"environment":"{}","fps":{},"particles":{},"allScreens":{},"autoPause":{},"applyOnLogin":{},"background":"{}","clock":{}}}"#,
             self.look.month,
             ENVIRONMENTS[self.look.environment],
             self.look.fps,
@@ -70,6 +83,11 @@ impl Settings {
             self.all_screens,
             self.auto_pause,
             self.apply_on_login,
+            match self.background {
+                Background::Wave => "wave",
+                Background::Drift => "drift",
+            },
+            self.clock,
         )
     }
 
@@ -92,6 +110,11 @@ impl Settings {
         let number = |key| fields.get(key).and_then(|v| v.parse::<i32>().ok());
         let environment = fields.get("environment").map(|v| v.trim_matches('"'));
         Self {
+            background: match fields.get("background") {
+                Some(&"\"drift\"") => Background::Drift,
+                _ => Background::Wave,
+            },
+            clock: flag("clock", default.clock),
             look: Look {
                 month: number("month").map_or(default.look.month, |m| m.clamp(1, 12) as u32),
                 environment: ENVIRONMENTS
@@ -186,6 +209,8 @@ mod tests {
     #[test]
     fn reads_what_it_writes() {
         let settings = Settings {
+            background: Background::Drift,
+            clock: true,
             look: Look {
                 month: 3,
                 environment: 0,
@@ -212,7 +237,9 @@ mod tests {
                 fps: 30
             }
         );
-        assert_eq!(settings.json(), text);
+        assert_eq!(settings.background, Background::Wave);
+        // What it had stays the same, so an older version can read it too.
+        assert!(settings.json().starts_with(text.trim_end_matches('}')));
     }
 
     #[test]

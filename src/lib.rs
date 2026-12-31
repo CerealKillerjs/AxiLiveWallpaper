@@ -1,8 +1,11 @@
-//! AXI Live Wallpaper: an animated wave behind the desktop icons.
+//! AXI Live Wallpaper: animated backgrounds behind the desktop icons.
 #![cfg(windows)]
 
 pub mod desktop;
+pub mod drift;
+pub mod gpu;
 pub mod panel;
+pub mod player;
 pub mod settings;
 pub mod wallpaper;
 pub mod wave;

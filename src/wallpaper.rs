@@ -1,4 +1,4 @@
-//! The window with the wave: behind the icons, or a preview.
+//! The window with the background: behind the icons, or a preview.
 
 use std::sync::Once;
 
@@ -14,8 +14,8 @@ use windows::{
 use crate::{
     desktop::{self, Target},
     instance,
+    player::Player,
     settings::Settings,
-    wave::player::Player,
 };
 
 /// Posted to the owner when the user closes the preview. `wparam` is the id.
@@ -83,7 +83,7 @@ impl Wallpaper {
         let style = WS_OVERLAPPEDWINDOW;
         let _ = unsafe { AdjustWindowRectExForDpi(&mut r, style, false, WS_EX_LEFT, dpi as u32) };
         crate::panel::center(owner, &mut r);
-        let window = create(WS_EX_LEFT, w!("AXI XMB - Vista previa"), style, r, None)?;
+        let window = create(WS_EX_LEFT, w!("AXI - Vista previa"), style, r, None)?;
         let mut wallpaper = Box::new(Self {
             id,
             window,
@@ -105,7 +105,7 @@ impl Wallpaper {
 
     fn play(&mut self, canvas: HWND, owner: HWND, size: (u32, u32)) -> Result<(), String> {
         let dpi = unsafe { GetDpiForWindow(self.window) };
-        let player = Player::new(canvas, owner, self.id, self.settings.look, size, dpi).map_err(|e| e.message())?;
+        let player = Player::new(canvas, owner, self.id, self.settings, size, dpi).map_err(|e| e.message())?;
         self.player = Some(player);
         Ok(())
     }

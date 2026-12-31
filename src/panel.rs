@@ -13,12 +13,10 @@ use windows::{
 
 use crate::{
     APP, desktop, instance,
-    settings::{self, Settings},
+    player::WM_PLAYER,
+    settings::{self, Background, Settings},
     wallpaper::{WM_PREVIEW_CLOSED, Wallpaper},
-    wave::{
-        look::{ENVIRONMENTS, Look},
-        player::WM_PLAYER,
-    },
+    wave::look::{ENVIRONMENTS, Look},
     with_wide,
 };
 
@@ -32,6 +30,8 @@ const fn rgb(r: u32, g: u32, b: u32) -> COLORREF {
 const BACK: COLORREF = rgb(22, 28, 40);
 const WHITE: COLORREF = rgb(255, 255, 255);
 const SOFT: COLORREF = rgb(171, 191, 212);
+/// Text of the options that do not apply.
+const FADED: COLORREF = rgb(104, 116, 132);
 const FIELD: COLORREF = rgb(38, 48, 62);
 
 /// Colours of a button: normal, under the mouse, pressed, and its text when disabled.
@@ -39,6 +39,7 @@ type Tones = [COLORREF; 4];
 const PLAIN: Tones = [rgb(44, 56, 74), rgb(52, 67, 88), rgb(119, 136, 163), rgb(15, 19, 26)];
 const ACCENT: Tones = [rgb(32, 92, 144), rgb(38, 110, 172), rgb(107, 157, 202), rgb(11, 31, 49)];
 
+const BACKGROUNDS: [&str; 2] = ["Onda", "Deriva"];
 const MONTHS: [&str; 12] = [
     "Enero",
     "Febrero",
@@ -74,13 +75,18 @@ const READY: &str = "Listo · cerrar con X oculta a la bandeja.";
 const ACTIVE: &str = "Activo detrás de los iconos · X/minimizar conserva el fondo.";
 
 // Controls. The buttons and check boxes send these ids.
-const MONTH: i32 = 100;
-const MOMENT: i32 = 101;
-const RATE: i32 = 102;
-const SCREEN: i32 = 103;
-const PARTICLES: i32 = 104;
-const AUTO_PAUSE: i32 = 105;
-const STARTUP: i32 = 106;
+const BACKGROUND: i32 = 100;
+const MONTH: i32 = 101;
+const MOMENT: i32 = 102;
+const RATE: i32 = 103;
+const SCREEN: i32 = 104;
+const PARTICLES: i32 = 105;
+const CLOCK: i32 = 106;
+const AUTO_PAUSE: i32 = 107;
+const STARTUP: i32 = 108;
+/// Rows of the panel, and how many of them are lists.
+const ROWS: i32 = 9;
+const LISTS: i32 = 5;
 const PREVIEW: i32 = 110;
 const APPLY: i32 = 111;
 const STOP: i32 = 112;
@@ -193,7 +199,7 @@ impl Panel {
                 left: 0,
                 top: 0,
                 right: panel.px(500),
-                bottom: panel.px(500),
+                bottom: panel.px(560),
             };
             let _ = AdjustWindowRectExForDpi(&mut r, style, false, WS_EX_CONTROLPARENT, dpi as u32);
             center(window, &mut r);
@@ -256,16 +262,18 @@ impl Panel {
     fn create_controls(&self) {
         let label = |id, text: &str| self.control(w!("STATIC"), text, SS_NOPREFIX, id);
         label(TITLE, "AXI   /   LIVE WALLPAPER");
-        label(SUBTITLE, "Onda XMB original · Direct3D 11 · entorno local");
+        label(SUBTITLE, "Onda y Deriva · Direct3D 11 · entorno local");
         let row = |i: i32, text: &str| label(LABELS + i, text);
 
         let look = &self.loaded.look;
         // Each label goes right before its control, which is how screen readers pair them.
-        row(0, "Mes (color)");
+        row(0, "Fondo");
+        self.combo(BACKGROUND, &BACKGROUNDS, self.loaded.background as usize);
+        row(1, "Mes (color)");
         self.combo(MONTH, &MONTHS, look.month as usize - 1);
-        row(1, "Momento / ambiente");
+        row(2, "Momento / ambiente");
         self.combo(MOMENT, &MOMENTS, look.environment);
-        row(2, "Rendimiento");
+        row(3, "Rendimiento");
         self.combo(
             RATE,
             &RATES,
@@ -275,19 +283,21 @@ impl Panel {
                 _ => 2,
             },
         );
-        row(3, "Pantalla");
+        row(4, "Pantalla");
         self.combo(SCREEN, &SCREENS, self.loaded.all_screens as usize);
-        row(4, "Partículas");
+        row(5, "Partículas");
         self.check(PARTICLES, "Polvo de luz", look.particles);
-        row(5, "Rendimiento en juegos");
+        row(6, "Reloj");
+        self.check(CLOCK, "Marcar la hora con las barras", self.loaded.clock);
+        row(7, "Rendimiento en juegos");
         self.check(AUTO_PAUSE, "Pausar en pantalla completa", self.loaded.auto_pause);
-        row(6, "Inicio de Windows");
+        row(8, "Inicio de Windows");
         self.check(
             STARTUP,
             "Abrir en la bandeja al iniciar sesión",
             settings::starts_with_windows(),
         );
-
+        self.enable_options();
         for (id, text) in [
             (PREVIEW, "Vista previa"),
             (APPLY, "Aplicar al escritorio"),
@@ -304,6 +314,23 @@ impl Panel {
         self.enable(STOP, false);
         self.enable(PAUSE, false);
         label(STATUS, READY);
+    }
+
+    fn background(&self) -> Background {
+        if self.selected(BACKGROUND) == 1 {
+            Background::Drift
+        } else {
+            Background::Wave
+        }
+    }
+
+    /// Only the options of the chosen background can change.
+    fn enable_options(&self) {
+        let wave = self.background() == Background::Wave;
+        for id in [MONTH, MOMENT, PARTICLES] {
+            self.enable(id, wave);
+        }
+        self.enable(CLOCK, !wave);
     }
 
     fn control(&self, class: PCWSTR, text: &str, style: u32, id: i32) -> HWND {
@@ -367,13 +394,13 @@ impl Panel {
         place(TITLE, px(24) + px(5), px(18), px(440), px(38));
         set_font(SUBTITLE, fonts.text);
         place(SUBTITLE, px(25) + pad, px(57), px(440), line);
-        for i in 0..7 {
+        for i in 0..ROWS {
             let top = px(96 + 30 * i);
-            let height = if i == 6 { px(35) } else { px(30) };
+            let height = if i == ROWS - 1 { px(35) } else { px(30) };
             set_font(LABELS + i, fonts.text);
             place(LABELS + i, px(27) + pad, top + (height - line) / 2, px(172), line);
-            let id = MONTH + i;
-            if i < 4 {
+            let id = BACKGROUND + i;
+            if i < LISTS {
                 set_font(id, fonts.list);
                 let line = fonts.list_line;
                 self.send(id, CB_SETITEMHEIGHT, usize::MAX, (line + px(2)) as isize);
@@ -386,18 +413,18 @@ impl Panel {
             }
         }
         for (id, x, y, w) in [
-            (PREVIEW, 24, 329, 140),
-            (APPLY, 174, 329, 190),
-            (STOP, 374, 329, 102),
-            (PAUSE, 24, 377, 180),
-            (HIDE, 215, 377, 150),
-            (EXIT, 374, 377, 102),
+            (PREVIEW, 24, 389, 140),
+            (APPLY, 174, 389, 190),
+            (STOP, 374, 389, 102),
+            (PAUSE, 24, 437, 180),
+            (HIDE, 215, 437, 150),
+            (EXIT, 374, 437, 102),
         ] {
             set_font(id, fonts.text);
             place(id, px(x), px(y), px(w), px(36));
         }
         set_font(STATUS, fonts.text);
-        place(STATUS, px(24) + pad, px(432), px(450) - pad, px(56));
+        place(STATUS, px(24) + pad, px(492), px(450) - pad, px(56));
         let _ = unsafe { InvalidateRect(Some(self.window), None, true) };
     }
 
@@ -463,7 +490,12 @@ impl Panel {
             .0;
             let color = |index| COLORREF(GetSysColor(index));
             fill(d.hDC, &d.rcItem, if selected { color(COLOR_HIGHLIGHT) } else { FIELD });
-            SetTextColor(d.hDC, if selected { color(COLOR_HIGHLIGHTTEXT) } else { WHITE });
+            let ink = match () {
+                _ if d.itemState.0 & ODS_DISABLED.0 != 0 => FADED,
+                _ if selected => color(COLOR_HIGHLIGHTTEXT),
+                _ => WHITE,
+            };
+            SetTextColor(d.hDC, ink);
             SetBkMode(d.hDC, TRANSPARENT);
             let mut r = d.rcItem;
             r.left += self.px(1);
@@ -540,7 +572,10 @@ impl Panel {
         unsafe {
             let theme = OpenThemeDataForDpi(Some(check), w!("BUTTON"), self.dpi.get() as u32);
             let state = d.uItemState.0;
-            let mut look = if state & CDIS_SELECTED.0 != 0 {
+            let enabled = state & CDIS_DISABLED.0 == 0;
+            let mut look = if !enabled {
+                4
+            } else if state & CDIS_SELECTED.0 != 0 {
                 3
             } else if state & CDIS_HOT.0 != 0 {
                 2
@@ -579,7 +614,7 @@ impl Panel {
             let fonts = self.fonts.borrow();
             r.left = glyph.right + self.px(3) + (fonts.line + 5) / 6;
             r.bottom -= self.px(2);
-            SetTextColor(d.hdc, WHITE);
+            SetTextColor(d.hdc, if enabled { WHITE } else { FADED });
             let used = draw_text(d.hdc, check, fonts.text, r, DT_LEFT);
             let cues = SendMessageW(check, WM_QUERYUISTATE, None, None).0 as u32;
             if state & CDIS_FOCUS.0 != 0 && cues & UISF_HIDEFOCUS == 0 {
@@ -662,15 +697,17 @@ impl Panel {
             let _ = ShowWindow(self.window, SW_RESTORE);
             let _ = SetForegroundWindow(self.window);
             if GetFocus() == self.window || GetFocus().is_invalid() {
-                let _ = SetFocus(Some(self.item(MONTH)));
+                let _ = SetFocus(Some(self.item(BACKGROUND)));
             }
         }
     }
 
-    // ---- The wave
+    // ---- The background
 
     fn settings(&self, apply_on_login: bool) -> Settings {
         Settings {
+            background: self.background(),
+            clock: self.checked(CLOCK),
             look: Look {
                 month: self.selected(MONTH) as u32 + 1,
                 environment: self.selected(MOMENT).min(ENVIRONMENTS.len() - 1),
@@ -899,7 +936,9 @@ impl Panel {
                 // Enter presses the button with the focus.
                 let focus = unsafe { GetFocus() };
                 let focused = unsafe { GetDlgCtrlID(focus) };
-                if id == IDOK.0 && (PREVIEW..=EXIT).contains(&focused) {
+                if id == BACKGROUND && wparam.0 >> 16 == CBN_SELCHANGE as usize {
+                    self.enable_options();
+                } else if id == IDOK.0 && (PREVIEW..=EXIT).contains(&focused) {
                     self.command(focused);
                 } else if click && lparam.0 != 0 {
                     self.command(id);
@@ -949,7 +988,7 @@ impl Panel {
                 let info = unsafe { &mut *(lparam.0 as *mut MINMAXINFO) };
                 info.ptMinTrackSize = POINT {
                     x: self.px(516),
-                    y: self.px(535),
+                    y: self.px(595),
                 };
                 return done;
             }
@@ -982,7 +1021,7 @@ impl Panel {
             WM_ACTIVATE if wparam.0 & 0xffff != 0 => {
                 if unsafe { GetFocus() }.is_invalid() {
                     unsafe {
-                        let _ = SetFocus(Some(self.item(MONTH)));
+                        let _ = SetFocus(Some(self.item(BACKGROUND)));
                     }
                 }
             }

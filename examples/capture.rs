@@ -4,9 +4,10 @@
 //! Writes <name>.bgra. The frames before each one run at 60 per second, as in the original.
 #[cfg(windows)]
 fn main() {
+    use axi::gpu::FORMAT;
     use axi::wave::{
         look::{ENVIRONMENTS, Look, shade},
-        renderer::{FORMAT, Renderer, Scene},
+        renderer::{Renderer, Scene},
         spline::Spline,
     };
     use windows::Win32::Graphics::{Direct3D11::*, Dxgi::Common::DXGI_SAMPLE_DESC};

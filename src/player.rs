@@ -1,4 +1,4 @@
-//! Plays the wave in a window, on its own thread, so menus and the panel never stop it.
+//! Plays the background in a window, on its own thread, so menus and the panel never stop it.
 
 use std::{
     sync::{
@@ -13,7 +13,7 @@ use windows::{
     Win32::{
         Foundation::{CloseHandle, HANDLE, HWND, LPARAM, WAIT_OBJECT_0, WPARAM},
         Graphics::{
-            Direct3D11::ID3D11Texture2D,
+            Direct3D11::{ID3D11Device, ID3D11Texture2D},
             Dxgi::{Common::*, *},
             Gdi::*,
         },
@@ -23,10 +23,19 @@ use windows::{
     core::{HRESULT, Interface, Result},
 };
 
-use super::{
-    look::{ENTRANCE_MS, Look, entrance, shade},
-    renderer::{FORMAT, Renderer, Scene},
-    spline::Spline,
+use crate::{
+    drift::{
+        self,
+        world::{World, ease},
+    },
+    gpu::FORMAT,
+    settings::{Background, Settings},
+    wave::{
+        self,
+        look::{ENTRANCE_MS, entrance, shade},
+        renderer::Scene,
+        spline::Spline,
+    },
 };
 
 /// Posted to the owner. `wparam` is the id of the player and `lparam` 1 when the first frame
@@ -40,7 +49,7 @@ struct Shared {
     window: isize,
     owner: isize,
     id: usize,
-    look: Look,
+    settings: Settings,
     wake: HANDLE,
     stop: AtomicBool,
     paused: AtomicBool,
@@ -68,12 +77,12 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn new(window: HWND, owner: HWND, id: usize, look: Look, size: (u32, u32), dpi: u32) -> Result<Self> {
+    pub fn new(window: HWND, owner: HWND, id: usize, settings: Settings, size: (u32, u32), dpi: u32) -> Result<Self> {
         let shared = Arc::new(Shared {
             window: window.0 as isize,
             owner: owner.0 as isize,
             id,
-            look,
+            settings,
             wake: unsafe { CreateEventW(None, false, false, None)? },
             stop: AtomicBool::new(false),
             paused: AtomicBool::new(false),
@@ -85,7 +94,7 @@ impl Player {
         });
         let theirs = shared.clone();
         let thread = std::thread::Builder::new()
-            .name("wave".into())
+            .name("player".into())
             .spawn(move || run(&theirs))
             .map_err(|_| windows::core::Error::from_thread())?;
         Ok(Self {
@@ -147,9 +156,19 @@ fn pack(size: (u32, u32)) -> u64 {
     (size.0 as u64) << 32 | size.1 as u64
 }
 
-/// What survives when the graphics driver restarts.
+/// The animation, which survives when the graphics driver restarts.
+enum Motion {
+    Wave(Spline),
+    Drift(World),
+}
+
+enum Renderer {
+    Wave(wave::renderer::Renderer),
+    Drift(drift::renderer::Renderer),
+}
+
 struct Clock {
-    spline: Spline,
+    motion: Motion,
     /// Seconds of animation.
     time: f64,
     /// Milliseconds since the entrance began.
@@ -157,9 +176,36 @@ struct Clock {
     last: Option<Instant>,
 }
 
+/// Milliseconds that Deriva takes to appear.
+const DRIFT_ENTRANCE_MS: f64 = 1600.0;
+
+impl Renderer {
+    fn new(motion: &Motion) -> Result<Self> {
+        Ok(match motion {
+            Motion::Wave(_) => Self::Wave(wave::renderer::Renderer::new()?),
+            Motion::Drift(_) => Self::Drift(drift::renderer::Renderer::new()?),
+        })
+    }
+
+    fn device(&self) -> &ID3D11Device {
+        match self {
+            Self::Wave(r) => &r.device,
+            Self::Drift(r) => &r.device,
+        }
+    }
+}
+
+/// Each time the bars start somewhere else.
+fn seed() -> u32 {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    now.map_or(1, |t| t.as_millis() as u32)
+}
 fn run(shared: &Shared) {
     let mut clock = Clock {
-        spline: Spline::new(),
+        motion: match shared.settings.background {
+            Background::Wave => Motion::Wave(Spline::new()),
+            Background::Drift => Motion::Drift(World::new(seed(), shared.settings.clock)),
+        },
         time: 0.0,
         entrance: 0.0,
         last: None,
@@ -204,7 +250,7 @@ fn wait(shared: &Shared, handle: Option<HANDLE>, ms: u32) {
 
 fn play(shared: &Shared, clock: &mut Clock) -> Result<()> {
     let window = HWND(shared.window as *mut _);
-    let mut renderer = Renderer::new()?;
+    let mut renderer = Renderer::new(&clock.motion)?;
     let mut size = shared.size.load(Relaxed);
     let (chain, flags) = swap_chain(&renderer, window, size)?;
     // Signals when Windows is ready for another frame, so each one is as recent as possible.
@@ -216,7 +262,7 @@ fn play(shared: &Shared, clock: &mut Clock) -> Result<()> {
         _ => None,
     };
     let timer = Timer::new()?;
-    let mut pace = Pace::new(shared.look.fps, refresh_rate(window));
+    let mut pace = Pace::new(shared.settings.look.fps, refresh_rate(window));
     let mut deadline: Option<Instant> = None;
     let mut output: Option<ID3D11Texture2D> = None;
 
@@ -239,7 +285,7 @@ fn play(shared: &Shared, clock: &mut Clock) -> Result<()> {
             size = wanted;
         }
         if shared.display.swap(false, Relaxed) {
-            pace = Pace::new(shared.look.fps, refresh_rate(window));
+            pace = Pace::new(shared.settings.look.fps, refresh_rate(window));
         }
         if let Some(until) = deadline {
             let left = until.saturating_duration_since(Instant::now());
@@ -259,20 +305,32 @@ fn play(shared: &Shared, clock: &mut Clock) -> Result<()> {
         clock.entrance = (clock.entrance + elapsed * 1000.0).min(ENTRANCE_MS);
         deadline = Some(pace.next(deadline, now));
 
-        let (fade, reveal) = entrance(clock.entrance);
-        let scene = Scene {
-            shade: shade(&shared.look, hour()),
-            time: clock.time,
-            fade,
-            reveal,
-            particles: shared.look.particles,
-            scale: shared.dpi.load(Relaxed) as f32 / 96.0,
-        };
         if output.is_none() {
             output = Some(unsafe { chain.GetBuffer(0)? });
         }
+        let output = output.as_ref().unwrap();
         let pixels = ((size >> 32) as u32, size as u32);
-        renderer.draw(&scene, &mut clock.spline, output.as_ref().unwrap(), pixels)?;
+        let settings = &shared.settings;
+        match (&mut renderer, &mut clock.motion) {
+            (Renderer::Wave(renderer), Motion::Wave(spline)) => {
+                let (fade, reveal) = entrance(clock.entrance);
+                let scene = Scene {
+                    shade: shade(&settings.look, hour()),
+                    time: clock.time,
+                    fade,
+                    reveal,
+                    particles: settings.look.particles,
+                    scale: shared.dpi.load(Relaxed) as f32 / 96.0,
+                };
+                renderer.draw(&scene, spline, output, pixels)?;
+            }
+            (Renderer::Drift(renderer), Motion::Drift(world)) => {
+                world.advance(elapsed.min(0.1));
+                let fade = ease(clock.entrance / DRIFT_ENTRANCE_MS);
+                renderer.draw(&world.moment(hour(), fade, pixels), output, pixels, pace.period)?;
+            }
+            _ => unreachable!("the renderer is made for the motion"),
+        }
         let shown = unsafe { chain.Present(pace.interval, DXGI_PRESENT(0)) };
         shown.ok()?;
         if shared.frames.fetch_add(1, Relaxed) == 0 {
@@ -287,7 +345,7 @@ fn play(shared: &Shared, clock: &mut Clock) -> Result<()> {
 }
 
 fn swap_chain(renderer: &Renderer, window: HWND, size: u64) -> Result<(IDXGISwapChain1, DXGI_SWAP_CHAIN_FLAG)> {
-    let factory: IDXGIFactory2 = unsafe { renderer.device.cast::<IDXGIDevice>()?.GetAdapter()?.GetParent()? };
+    let factory: IDXGIFactory2 = unsafe { renderer.device().cast::<IDXGIDevice>()?.GetAdapter()?.GetParent()? };
     let create = |effect, buffers, flags: DXGI_SWAP_CHAIN_FLAG| unsafe {
         let desc = DXGI_SWAP_CHAIN_DESC1 {
             Width: (size >> 32).max(1) as u32,
@@ -303,7 +361,7 @@ fn swap_chain(renderer: &Renderer, window: HWND, size: u64) -> Result<(IDXGISwap
             ..Default::default()
         };
         factory
-            .CreateSwapChainForHwnd(&renderer.device, window, &desc, None, None)
+            .CreateSwapChainForHwnd(renderer.device(), window, &desc, None, None)
             .map(|chain| (chain, flags))
     };
     // Flip hands the frame to Windows without copying it. The other is for systems that refuse it.
