@@ -33,4 +33,4 @@ Placing a window behind the desktop icons depends on the Windows version. If Exp
 
 The shaders and particles are adapted from [linkev/PlayStation-3-XMB](https://github.com/linkev/PlayStation-3-XMB) (MIT, see `THIRD-PARTY-NOTICES.txt`).
 
-The wave parameters come from the PlayStation 3 interface. No redistribution licence is claimed for them. This project is not affiliated with or endorsed by Sony Interactive Entertainment. PlayStation is a trademark of Sony Interactive Entertainment Inc.
+The wave imitates the look of the PlayStation 3 menu. Its colours are approximations. Some of its numeric settings follow values documented publicly for that console, and no licence is claimed for them. This project is not affiliated with or endorsed by Sony Interactive Entertainment. PlayStation is a trademark of Sony Interactive Entertainment Inc.
