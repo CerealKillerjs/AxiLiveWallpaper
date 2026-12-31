@@ -17,7 +17,7 @@ The installer is not signed, so Windows SmartScreen may warn you the first time.
 ## Use
 
 - Choose the background: **Onda**, the wave, or **Deriva**, a slow fall through fog between bars of glass that bump into each other.
-- For the wave, choose the month, mood and particles. In Deriva, **Marcar la hora con las barras** turns the bars into a clock.
+- For the wave, choose its colour (the one of each month, or the petrol blue of Deriva), mood and particles. In Deriva, **Marcar la hora con las barras** turns the bars into a clock.
 - **Mostrar CPU, GPU y RAM** adds three small frames in the top right corner with the load of the processor, the graphics card and the memory. They are off at first. They do not show the temperature of the processor, because Windows does not give it to normal programs.
 - Choose the frame rate (30, 60 or your screen's own rate) and screen. Deriva draws with less detail when the graphics card is slow.
 - **Vista previa** shows a preview. **Aplicar al escritorio** puts the background behind your icons.

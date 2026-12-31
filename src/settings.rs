@@ -10,7 +10,7 @@ use windows::{
 
 use crate::{
     APP,
-    wave::look::{ENVIRONMENTS, Look},
+    wave::look::{DRIFT, ENVIRONMENTS, Look},
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -121,7 +121,7 @@ impl Settings {
             clock: flag("clock", default.clock),
             monitor: flag("monitor", default.monitor),
             look: Look {
-                month: number("month").map_or(default.look.month, |m| m.clamp(1, 12) as u32),
+                month: number("month").map_or(default.look.month, |m| m.clamp(1, DRIFT as i32) as u32),
                 environment: ENVIRONMENTS
                     .iter()
                     .position(|e| Some(*e) == environment)
@@ -218,7 +218,7 @@ mod tests {
             clock: true,
             monitor: true,
             look: Look {
-                month: 3,
+                month: DRIFT,
                 environment: 0,
                 particles: true,
                 fps: 0,
@@ -252,11 +252,11 @@ mod tests {
     fn replaces_wrong_values() {
         assert_eq!(Settings::parse(""), Settings::default());
         assert_eq!(Settings::parse("not json"), Settings::default());
-        let odd = Settings::parse(r#"{ "month": 99, "environment": "x", "fps": 7, "particles": 1 }"#);
+        let odd = Settings::parse(r#"{ "month": -4, "environment": "x", "fps": 7, "particles": 1 }"#);
         assert_eq!(
             odd.look,
             Look {
-                month: 12,
+                month: 1,
                 ..Settings::default().look
             }
         );

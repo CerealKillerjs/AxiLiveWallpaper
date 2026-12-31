@@ -36,7 +36,7 @@ use crate::{
     settings::{Background, Settings},
     wave::{
         self,
-        look::{ENTRANCE_MS, entrance, shade},
+        look::{DRIFT, ENTRANCE_MS, entrance, shade},
         renderer::Scene,
         spline::Spline,
     },
@@ -282,8 +282,8 @@ fn play(shared: &Shared, clock: &mut Clock) -> Result<()> {
         _ => None,
     };
     let accent = match clock.motion {
-        Motion::Wave(_) => widget::WHITE,
-        Motion::Drift(_) => widget::CYAN,
+        Motion::Wave(_) if shared.settings.look.month != DRIFT => widget::WHITE,
+        _ => widget::CYAN,
     };
     // Without Direct2D the background still works.
     let mut widget = clock

@@ -18,7 +18,7 @@ pub const ENVIRONMENTS: [&str; 12] = [
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
-    /// 1 to 12.
+    /// 1 to 12, or `DRIFT` for the colours of the other background.
     pub month: u32,
     /// Index in `ENVIRONMENTS`.
     pub environment: usize,
@@ -37,9 +37,12 @@ const fn plate(angle: f64, start: [f64; 3], end: [f64; 3]) -> Plate {
     Plate { angle, start, end }
 }
 
-/// Day and night colours of each month, from `original/wave-params-ps3.json`.
+/// Not a month: the petrol blue of Deriva.
+pub const DRIFT: u32 = 13;
+
+/// Day and night colours of each month, from `original/wave-params-ps3.json`, and of `DRIFT`.
 #[rustfmt::skip]
-const MONTHS: [[Plate; 2]; 12] = [
+const MONTHS: [[Plate; 2]; DRIFT as usize] = [
     [plate(90.25, [0.773, 0.773, 0.773], [0.788, 0.788, 0.788]), plate(89.75, [0.710, 0.710, 0.710], [0.0, 0.0, 0.0])],
     [plate(67.0, [0.796, 0.620, 0.051], [0.859, 0.839, 0.161]), plate(93.75, [0.776, 0.737, 0.502], [0.0, 0.0, 0.0])],
     [plate(106.0, [0.557, 0.745, 0.157], [0.408, 0.659, 0.086]), plate(90.25, [0.596, 0.667, 0.443], [0.0, 0.0, 0.0])],
@@ -52,6 +55,7 @@ const MONTHS: [[Plate; 2]; 12] = [
     [plate(128.5, [0.890, 0.592, 0.059], [0.878, 0.733, 0.008]), plate(89.75, [0.847, 0.557, 0.0], [0.0, 0.0, 0.0])],
     [plate(90.0, [0.451, 0.267, 0.078], [0.604, 0.463, 0.184]), plate(90.0, [0.514, 0.337, 0.125], [0.071, 0.078, 0.067])],
     [plate(170.5, [0.925, 0.267, 0.176], [0.839, 0.247, 0.169]), plate(118.25, [0.616, 0.231, 0.173], [0.0, 0.0, 0.012])],
+    [plate(62.0, [0.090, 0.345, 0.455], [0.290, 0.600, 0.715]), plate(56.0, [0.165, 0.440, 0.565], [0.016, 0.085, 0.140])],
 ];
 
 /// Background and ribbon settings for one moment.

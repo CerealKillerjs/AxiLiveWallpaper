@@ -40,7 +40,7 @@ const PLAIN: Tones = [rgb(44, 56, 74), rgb(52, 67, 88), rgb(119, 136, 163), rgb(
 const ACCENT: Tones = [rgb(32, 92, 144), rgb(38, 110, 172), rgb(107, 157, 202), rgb(11, 31, 49)];
 
 const BACKGROUNDS: [&str; 2] = ["Onda", "Deriva"];
-const MONTHS: [&str; 12] = [
+const COLORS: [&str; 13] = [
     "Enero",
     "Febrero",
     "Marzo",
@@ -53,6 +53,7 @@ const MONTHS: [&str; 12] = [
     "Octubre",
     "Noviembre",
     "Diciembre",
+    "Deriva (azul petróleo)",
 ];
 const MOMENTS: [&str; 12] = [
     "Automático",
@@ -270,8 +271,8 @@ impl Panel {
         // Each label goes right before its control, which is how screen readers pair them.
         row(0, "Fondo");
         self.combo(BACKGROUND, &BACKGROUNDS, self.loaded.background as usize);
-        row(1, "Mes (color)");
-        self.combo(MONTH, &MONTHS, look.month as usize - 1);
+        row(1, "Color de la onda");
+        self.combo(MONTH, &COLORS, look.month as usize - 1);
         row(2, "Momento / ambiente");
         self.combo(MOMENT, &MOMENTS, look.environment);
         row(3, "Rendimiento");
