@@ -363,9 +363,9 @@ fn play(shared: &Shared, clock: &mut Clock) -> Result<()> {
             }
             _ => unreachable!("the renderer is made for the motion"),
         }
-        if let (Some(widget), Some(sensors)) = (&mut widget, &clock.sensors) {
+        if let (Some(monitor), Some(sensors)) = (&mut widget, &clock.sensors) {
             let corner = shared.corner.load(Relaxed);
-            widget.draw(
+            let drawn = monitor.draw(
                 output,
                 ((corner >> 32) as f32, corner as u32 as f32),
                 // Large screens at 100 % would leave it too small to read from afar.
@@ -373,7 +373,12 @@ fn play(shared: &Shared, clock: &mut Clock) -> Result<()> {
                 &sensors.latest(),
                 elapsed.min(0.1),
                 ease(clock.entrance / DRIFT_ENTRANCE_MS) as f32,
-            )?;
+            );
+            // The background goes on without it. If the graphics card is gone, Present tells, and
+            // everything starts again.
+            if drawn.is_err() {
+                widget = None;
+            }
         }
         let shown = unsafe { chain.Present(pace.interval, DXGI_PRESENT(0)) };
         shown.ok()?;

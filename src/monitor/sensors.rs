@@ -79,6 +79,8 @@ struct Source {
     times: Option<(u64, u64)>,
     base_ghz: Option<f32>,
     gpu: Option<Gpu>,
+    /// Readings in a row without anything about that graphics card.
+    missed: u32,
     counters: Option<Counters>,
 }
 
@@ -113,6 +115,7 @@ impl Source {
             times: times(),
             base_ghz: base_ghz(),
             gpu: Gpu::main(),
+            missed: 0,
             counters: Counters::new(),
         }
     }
@@ -127,6 +130,15 @@ impl Source {
         let counters = self.counters.as_ref();
         let speed = counters.and_then(|c| c.value(c.speed?));
         let engines = counters.and_then(|c| c.values(c.engines?));
+        let gpu = self.gpu.as_ref().zip(engines).and_then(|(gpu, engines)| {
+            let luid = (gpu.luid.HighPart as u32, gpu.luid.LowPart);
+            busiest(&engines, luid)
+        });
+        self.missed = if gpu.is_some() { 0 } else { self.missed + 1 };
+        // Its identifier changes when the driver restarts.
+        if self.missed % 15 == 2 {
+            self.gpu = Gpu::main();
+        }
         let mut memory = MEMORYSTATUSEX {
             dwLength: size_of::<MEMORYSTATUSEX>() as u32,
             ..Default::default()
@@ -140,11 +152,7 @@ impl Source {
                 .base_ghz
                 .zip(speed)
                 .map(|(base, percent)| base * percent as f32 / 100.0),
-            gpu: self
-                .gpu
-                .as_ref()
-                .zip(engines)
-                .map(|(gpu, engines)| busiest(&engines, (gpu.luid.HighPart as u32, gpu.luid.LowPart))),
+            gpu,
             gpu_celsius: self.gpu.as_ref().and_then(Gpu::celsius),
             ram: known.then(|| (used as f64 / memory.ullTotalPhys as f64) as f32),
             ram_used_gb: gb(used),
@@ -280,8 +288,8 @@ impl Counters {
 
 /// How busy a graphics card is, from 0 to 1: the load of its busiest engine, as in the Task
 /// Manager. Each process has its own entry per engine, with names such as
-/// `pid_4_luid_0x00000000_0x00016010_phys_0_eng_0_engtype_3D`.
-fn busiest(engines: &[(String, f64)], (high, low): (u32, u32)) -> f32 {
+/// `pid_4_luid_0x00000000_0x00016010_phys_0_eng_0_engtype_3D`. None if there are none.
+fn busiest(engines: &[(String, f64)], (high, low): (u32, u32)) -> Option<f32> {
     let ours = format!("luid_0x{high:08x}_0x{low:08x}_").to_lowercase();
     let mut loads: HashMap<String, f64> = HashMap::new();
     for (name, load) in engines {
@@ -290,8 +298,8 @@ fn busiest(engines: &[(String, f64)], (high, low): (u32, u32)) -> f32 {
             *loads.entry(engine.into()).or_default() += load;
         }
     }
-    let most = loads.into_values().fold(0.0, f64::max);
-    (most / 100.0).clamp(0.0, 1.0) as f32
+    let most = loads.into_values().reduce(f64::max)?;
+    Some((most / 100.0).clamp(0.0, 1.0) as f32)
 }
 
 #[cfg(test)]
@@ -310,8 +318,8 @@ mod tests {
             engine(1, 0x1601A, "5_engtype_VideoDecode", 30.0),
             engine(1, 0x99, "0_engtype_3D", 90.0),
         ];
-        assert_eq!(busiest(&engines, (0, 0x1601A)), 0.35);
-        assert_eq!(busiest(&[], (0, 1)), 0.0);
+        assert_eq!(busiest(&engines, (0, 0x1601A)), Some(0.35));
+        assert_eq!(busiest(&engines, (0, 1)), None);
     }
 
     #[test]
