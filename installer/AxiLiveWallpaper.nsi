@@ -10,8 +10,6 @@ Target amd64-unicode
 !define EXE "AxiLiveWallpaper.exe"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP}"
 !define RUN "Software\Microsoft\Windows\CurrentVersion\Run"
-; WebView2 Runtime, el motor que dibuja la onda.
-!define WV2 "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
 Name "${APP}"
 OutFile "${OUTPUT}"
@@ -22,7 +20,7 @@ SetCompressor /SOLID lzma
 ManifestDPIAware true
 BrandingText "${APP} ${VERSION}"
 
-VIProductVersion "${VERSION}.0.0"
+VIProductVersion "${VERSION}.0"
 VIAddVersionKey ProductName "${APP}"
 VIAddVersionKey FileDescription "${APP}"
 VIAddVersionKey FileVersion "${VERSION}"
@@ -59,7 +57,6 @@ VIAddVersionKey LegalCopyright "CerealKillerjs"
 !insertmacro Text AppDesc "The animated wallpaper and its control panel." "El fondo animado y su panel de control."
 !insertmacro Text FinishRun "Open AXI Live Wallpaper now" "Abrir AXI Live Wallpaper ahora"
 !insertmacro Text Need64 "AXI Live Wallpaper needs 64-bit Windows 10 or later." "AXI Live Wallpaper necesita Windows 10 o posterior de 64 bits."
-!insertmacro Text NeedWebView "AXI Live Wallpaper draws with Microsoft Edge WebView2, and this computer doesn't have it. Install the WebView2 Runtime from Microsoft's website before opening the wallpaper." "AXI Live Wallpaper dibuja con Microsoft Edge WebView2 y este equipo no lo tiene. Instala WebView2 Runtime desde la web de Microsoft antes de abrir el fondo."
 
 Var WasRunning
 
@@ -73,9 +70,36 @@ Var WasRunning
   ${EndIf}
 !macroend
 
+; Lo que instalaba la 0.2 y ya no hace falta, incluida la caché de su navegador.
+!macro RemoveOld
+  Delete "$INSTDIR\AxiLiveWallpaper.exe.config"
+  Delete "$INSTDIR\Microsoft.Web.WebView2.Core.dll"
+  Delete "$INSTDIR\Microsoft.Web.WebView2.WinForms.dll"
+  Delete "$INSTDIR\WebView2Loader.dll"
+  Delete "$INSTDIR\WebView2-LICENSE.txt"
+  Delete "$INSTDIR\WebView2-NOTICE.txt"
+  Delete "$INSTDIR\content\index.html"
+  Delete "$INSTDIR\content\intro.js"
+  Delete "$INSTDIR\content\wallpaper.css"
+  Delete "$INSTDIR\content\wallpaper.js"
+  Delete "$INSTDIR\content\wave-params-ps3.json"
+  Delete "$INSTDIR\content\xmb\clock.js"
+  Delete "$INSTDIR\content\xmb\evaluate.js"
+  Delete "$INSTDIR\content\xmb\parse.js"
+  Delete "$INSTDIR\content\xmb\particle-field.js"
+  Delete "$INSTDIR\content\xmb\renderer.js"
+  Delete "$INSTDIR\content\xmb\shaders.js"
+  Delete "$INSTDIR\content\xmb\spline-reverse.js"
+  Delete "$INSTDIR\content\xmb\types.js"
+  RMDir "$INSTDIR\content\xmb"
+  RMDir "$INSTDIR\content"
+  RMDir /r "$LOCALAPPDATA\AxiLiveWallpaper\WebView2"
+!macroend
+
 Section "${APP}" SecApp
   SectionIn RO
   !insertmacro CloseApp
+  !insertmacro RemoveOld
   SetOutPath "$INSTDIR"
   File /r "${SOURCE}/*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -123,11 +147,6 @@ Function .onInit
   ${If} $0 == "x86"
     MessageBox MB_ICONSTOP "$(Need64)" /SD IDOK
     Abort
-  ${EndIf}
-  ReadRegStr $1 HKLM "SOFTWARE\WOW6432Node\${WV2}" "pv"
-  ReadRegStr $2 HKCU "Software\${WV2}" "pv"
-  ${If} "$1$2" == ""
-    MessageBox MB_ICONEXCLAMATION "$(NeedWebView)" /SD IDOK
   ${EndIf}
   ; Al actualizar se respeta lo que el usuario tuviera elegido.
   ReadRegStr $0 HKCU "${UNINST}" "InstallLocation"

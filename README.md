@@ -10,7 +10,7 @@ Download `AxiLiveWallpaper-<version>-Setup.exe` from [the latest release](https:
 
 The installer is not signed, so Windows SmartScreen may warn you the first time.
 
-**Requirements:** Windows 10 or 11 (64-bit), .NET Framework 4.8 and the Microsoft Edge WebView2 runtime.
+**Requirements:** Windows 10 or 11 (64-bit). Nothing else: since 0.3 it is a single native program written in Rust that draws with Direct3D 11.
 
 ## Use
 
@@ -23,7 +23,7 @@ The interface is in Spanish.
 
 ## Privacy
 
-Everything runs on your computer. The wallpaper loads only its own local files and blocks requests to other hosts.
+Everything runs on your computer. The program does not use the network.
 
 ## Known limits
 
@@ -31,11 +31,16 @@ Placing a window behind the desktop icons depends on the Windows version. If Exp
 
 ## Build
 
-You need Windows, Node 24 and Visual Studio Build Tools 2022.
+On Linux or WSL, with Rust, MinGW-w64 and NSIS installed:
 
-1. Download [Microsoft.Web.WebView2 1.0.4402.50](https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4402.50/microsoft.web.webview2.1.0.4402.50.nupkg) as `deps/Microsoft.Web.WebView2.1.0.4402.50.nupkg` and extract it into `deps/WebView2`.
-2. Run `Build.ps1`. The program is created in `dist`.
-3. To create the installer, run `installer/build.sh <version> dist <output folder>` on Linux or WSL with NSIS installed.
+```sh
+rustup target add x86_64-pc-windows-gnu
+./build.sh
+```
+
+The program and its installer are created in `dist`. The compiled shaders are in the repository; run `shaders/build.sh` after changing `shaders/wave.hlsl`.
+
+`original/` is the TypeScript renderer that versions up to 0.2 ran in a browser. `cargo test` checks that the Rust code gives the same numbers, using values that `tests/fixtures/make.mjs` took from the 0.2.1 release. `examples/capture.rs` draws frames at fixed moments to compare them as images.
 
 ## Credits
 

@@ -1,4 +1,3 @@
-deps/
-dist/
-build-*/
-*.user
+/target
+/dist
+*-Setup.exe
