@@ -10,11 +10,24 @@ use windows::{
 
 use crate::{
     APP,
-    wave::look::{ENVIRONMENTS, Look},
+    wave::look::{DRIFT, ENVIRONMENTS, Look},
 };
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Background {
+    #[default]
+    Wave,
+    Drift,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
+    pub background: Background,
+    /// The bars of Deriva tell the hour.
+    pub clock: bool,
+    /// A card with the load of the processor, the graphics card and the memory.
+    pub monitor: bool,
+    /// The wave, and the frame rate of any background.
     pub look: Look,
     pub all_screens: bool,
     pub auto_pause: bool,
@@ -25,6 +38,9 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            background: Background::Wave,
+            clock: false,
+            monitor: false,
             look: Look {
                 month: 9,
                 environment: 4,
@@ -62,7 +78,7 @@ impl Settings {
 
     fn json(&self) -> String {
         format!(
-            r#"{{"month":{},"environment":"{}","fps":{},"particles":{},"allScreens":{},"autoPause":{},"applyOnLogin":{}}}"#,
+            r#"{{"month":{},"environment":"{}","fps":{},"particles":{},"allScreens":{},"autoPause":{},"applyOnLogin":{},"background":"{}","clock":{},"monitor":{}}}"#,
             self.look.month,
             ENVIRONMENTS[self.look.environment],
             self.look.fps,
@@ -70,6 +86,12 @@ impl Settings {
             self.all_screens,
             self.auto_pause,
             self.apply_on_login,
+            match self.background {
+                Background::Wave => "wave",
+                Background::Drift => "drift",
+            },
+            self.clock,
+            self.monitor,
         )
     }
 
@@ -92,8 +114,14 @@ impl Settings {
         let number = |key| fields.get(key).and_then(|v| v.parse::<i32>().ok());
         let environment = fields.get("environment").map(|v| v.trim_matches('"'));
         Self {
+            background: match fields.get("background") {
+                Some(&"\"drift\"") => Background::Drift,
+                _ => Background::Wave,
+            },
+            clock: flag("clock", default.clock),
+            monitor: flag("monitor", default.monitor),
             look: Look {
-                month: number("month").map_or(default.look.month, |m| m.clamp(1, 12) as u32),
+                month: number("month").map_or(default.look.month, |m| m.clamp(1, DRIFT as i32) as u32),
                 environment: ENVIRONMENTS
                     .iter()
                     .position(|e| Some(*e) == environment)
@@ -186,8 +214,11 @@ mod tests {
     #[test]
     fn reads_what_it_writes() {
         let settings = Settings {
+            background: Background::Drift,
+            clock: true,
+            monitor: true,
             look: Look {
-                month: 3,
+                month: DRIFT,
                 environment: 0,
                 particles: true,
                 fps: 0,
@@ -212,18 +243,20 @@ mod tests {
                 fps: 30
             }
         );
-        assert_eq!(settings.json(), text);
+        assert_eq!(settings.background, Background::Wave);
+        // What it had stays the same, so an older version can read it too.
+        assert!(settings.json().starts_with(text.trim_end_matches('}')));
     }
 
     #[test]
     fn replaces_wrong_values() {
         assert_eq!(Settings::parse(""), Settings::default());
         assert_eq!(Settings::parse("not json"), Settings::default());
-        let odd = Settings::parse(r#"{ "month": 99, "environment": "x", "fps": 7, "particles": 1 }"#);
+        let odd = Settings::parse(r#"{ "month": -4, "environment": "x", "fps": 7, "particles": 1 }"#);
         assert_eq!(
             odd.look,
             Look {
-                month: 12,
+                month: 1,
                 ..Settings::default().look
             }
         );

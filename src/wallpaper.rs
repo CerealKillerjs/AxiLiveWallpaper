@@ -1,4 +1,4 @@
-//! The window with the wave: behind the icons, or a preview.
+//! The window with the background: behind the icons, or a preview.
 
 use std::sync::Once;
 
@@ -14,8 +14,8 @@ use windows::{
 use crate::{
     desktop::{self, Target},
     instance,
+    player::{Place, Player},
     settings::Settings,
-    wave::player::Player,
 };
 
 /// Posted to the owner when the user closes the preview. `wparam` is the id.
@@ -68,7 +68,8 @@ impl Wallpaper {
         let _ = unsafe { ShowWindow(window, SW_SHOWNOACTIVATE) };
         target.position(window, bounds)?;
         wallpaper.layer = Some((target, bounds));
-        wallpaper.play(canvas, owner, size)?;
+        let place = desktop_place(window, &bounds);
+        wallpaper.play(canvas, owner, place)?;
         Ok(wallpaper)
     }
 
@@ -83,7 +84,7 @@ impl Wallpaper {
         let style = WS_OVERLAPPEDWINDOW;
         let _ = unsafe { AdjustWindowRectExForDpi(&mut r, style, false, WS_EX_LEFT, dpi as u32) };
         crate::panel::center(owner, &mut r);
-        let window = create(WS_EX_LEFT, w!("AXI XMB - Vista previa"), style, r, None)?;
+        let window = create(WS_EX_LEFT, w!("AXI - Vista previa"), style, r, None)?;
         let mut wallpaper = Box::new(Self {
             id,
             window,
@@ -93,7 +94,7 @@ impl Wallpaper {
             paused: false,
         });
         let _ = unsafe { ShowWindow(window, SW_SHOW) };
-        wallpaper.play(window, owner, client_size(window))?;
+        wallpaper.play(window, owner, window_place(window, client_size(window)))?;
         let link = Box::new(Link {
             owner,
             id,
@@ -103,9 +104,8 @@ impl Wallpaper {
         Ok(wallpaper)
     }
 
-    fn play(&mut self, canvas: HWND, owner: HWND, size: (u32, u32)) -> Result<(), String> {
-        let dpi = unsafe { GetDpiForWindow(self.window) };
-        let player = Player::new(canvas, owner, self.id, self.settings.look, size, dpi).map_err(|e| e.message())?;
+    fn play(&mut self, canvas: HWND, owner: HWND, place: Place) -> Result<(), String> {
+        let player = Player::new(canvas, owner, self.id, self.settings, place).map_err(|e| e.message())?;
         self.player = Some(player);
         Ok(())
     }
@@ -134,9 +134,9 @@ impl Wallpaper {
                     let _ = SetWindowPos(canvas, None, 0, 0, w as i32, h as i32, SWP_NOACTIVATE | SWP_NOZORDER);
                 }
             }
-            let dpi = unsafe { GetDpiForWindow(self.window) };
-            self.player().resize((w, h), dpi);
         }
+        // Also when only the taskbar moves.
+        self.player().move_to(desktop_place(self.window, &now));
         self.update_pause();
         Ok(())
     }
@@ -168,6 +168,30 @@ impl Drop for Wallpaper {
 
 fn size(r: &RECT) -> (u32, u32) {
     ((r.right - r.left).max(0) as u32, (r.bottom - r.top).max(0) as u32)
+}
+
+/// On the desktop the corner is that of the main screen, below a taskbar at the top.
+fn desktop_place(window: HWND, bounds: &RECT) -> Place {
+    let mut free = RECT::default();
+    let area = Some((&raw mut free).cast());
+    let known = unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, area, Default::default()) }.is_ok();
+    let free = if known { free } else { *bounds };
+    Place {
+        size: size(bounds),
+        corner: (
+            (free.right.min(bounds.right) - bounds.left).max(0) as u32,
+            (free.top - bounds.top).max(0) as u32,
+        ),
+        dpi: unsafe { GetDpiForWindow(window) },
+    }
+}
+
+fn window_place(window: HWND, size: (u32, u32)) -> Place {
+    Place {
+        size,
+        corner: (size.0, 0),
+        dpi: unsafe { GetDpiForWindow(window) },
+    }
 }
 
 fn client_size(window: HWND) -> (u32, u32) {
@@ -235,7 +259,7 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, 
                     } else {
                         client_size(window)
                     };
-                    (*link.player).resize(size, GetDpiForWindow(window));
+                    (*link.player).move_to(window_place(window, size));
                     (*link.player).display_changed();
                 }
             }

@@ -1,8 +1,10 @@
 # AXI Live Wallpaper
 
-An animated wave wallpaper for Windows. It draws in real time behind your desktop icons and stays out of the way in the system tray.
+Animated wallpapers for Windows. They draw in real time behind your desktop icons and the program stays out of the way in the system tray.
 
-![AXI Live Wallpaper](docs/wallpaper.png)
+![The wave](docs/wallpaper.png)
+
+![Deriva](docs/deriva.png)
 
 ## Install
 
@@ -14,8 +16,11 @@ The installer is not signed, so Windows SmartScreen may warn you the first time.
 
 ## Use
 
-- Choose the month, mood, particles, frame rate (30, 60 or your screen's own rate) and screen.
-- **Vista previa** shows a preview. **Aplicar al escritorio** puts the wave behind your icons.
+- Choose the background: **Onda**, the wave, or **Deriva**, a slow fall through fog between bars of glass that bump into each other.
+- For the wave, choose its colour (the one of each month, or the petrol blue of Deriva), mood and particles. In Deriva, **Marcar la hora con las barras** turns the bars into a clock.
+- **Mostrar CPU, GPU y RAM** adds three small frames in the top right corner with the load of the processor, the graphics card and the memory. They are off at first. They do not show the temperature of the processor, because Windows does not give it to normal programs.
+- Choose the frame rate (30, 60 or your screen's own rate) and screen. Deriva draws with less detail when the graphics card is slow.
+- **Vista previa** shows a preview. **Aplicar al escritorio** puts the background behind your icons.
 - Closing the window hides it in the tray. Use the tray icon to pause, stop or exit.
 - **Inicio de Windows** turns starting with Windows on or off.
 
@@ -38,9 +43,9 @@ rustup target add x86_64-pc-windows-gnu
 ./build.sh
 ```
 
-The program and its installer are created in `dist`. The compiled shaders are in the repository; run `shaders/build.sh` after changing `shaders/wave.hlsl`.
+The program and its installer are created in `dist`. The compiled shaders are in the repository; run `shaders/build.sh` after changing `shaders/wave.hlsl` or `shaders/drift.hlsl`.
 
-`original/` is the TypeScript renderer that versions up to 0.2 ran in a browser. `cargo test` checks that the Rust code gives the same numbers, using values that `tests/fixtures/make.mjs` took from the 0.2.1 release. `examples/capture.rs` draws frames at fixed moments to compare them as images.
+`original/` is the TypeScript renderer that versions up to 0.2 ran in a browser. `cargo test` checks that the Rust code gives the same numbers, using values that `tests/fixtures/make.mjs` took from the 0.2.1 release. `examples/capture.rs` draws frames at fixed moments to compare them as images. `examples/drift.rs` measures Deriva on each graphics card.
 
 ## Credits
 
