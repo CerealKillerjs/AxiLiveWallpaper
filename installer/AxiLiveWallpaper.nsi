@@ -29,8 +29,8 @@ VIAddVersionKey FileVersion "${VERSION}"
 VIAddVersionKey ProductVersion "${VERSION}"
 VIAddVersionKey LegalCopyright "CerealKillerjs"
 
-!define MUI_ICON "axi.ico"
-!define MUI_UNICON "axi.ico"
+!define MUI_ICON "../axi.ico"
+!define MUI_UNICON "../axi.ico"
 !define MUI_ABORTWARNING
 !define MUI_COMPONENTSPAGE_SMALLDESC
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"

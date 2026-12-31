@@ -53,7 +53,7 @@ internal sealed class ControlPanel : Form {
         AddButton(new Button(),"Salir",374,377,102,()=>{RequestExit();return Task.CompletedTask;});
         status.Text="Listo · cerrar con X oculta a la bandeja.";
         status.Location=new Point(24,432);status.Size=new Size(450,56);status.ForeColor=Color.FromArgb(171,191,212);Controls.Add(status);
-        tray.Icon=SystemIcons.Application;tray.Text="AXI Live Wallpaper";
+        Icon=AppIcon(SystemInformation.IconSize);tray.Icon=AppIcon(SystemInformation.SmallIconSize);tray.Text="AXI Live Wallpaper";
         var menu=new ContextMenuStrip();
         menu.Items.Add("Mostrar controles",null,(s,e)=>RestorePanel());
         menu.Items.Add("Pausar / reanudar",null,async(s,e)=>await TogglePauseAsync());
@@ -67,6 +67,9 @@ internal sealed class ControlPanel : Form {
             StopAll(false);
         };
         FormClosed+=(s,e)=>{tray.Visible=false;tray.Dispose();menu.Dispose();};
+    }
+    static Icon AppIcon(Size size) {
+        using(var ico=typeof(ControlPanel).Assembly.GetManifestResourceStream("axi.ico"))return new Icon(ico,size);
     }
     void AddButton(Button b,string text,int x,int y,int width,Func<Task> click) {
         b.Text=text;b.Location=new Point(x,y);b.Size=new Size(width,36);b.FlatStyle=FlatStyle.Flat;

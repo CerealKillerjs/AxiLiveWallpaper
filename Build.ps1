@@ -23,7 +23,7 @@ $out=Join-Path $root 'dist\AxiLiveWallpaper.exe'
 $staging=Join-Path $root ('build-'+[Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $staging | Out-Null
 $built=Join-Path $staging 'AxiLiveWallpaper.exe'
-& $csc /nologo /target:winexe /platform:x64 /optimize+ /utf8output "/win32manifest:$root\app.manifest" "/out:$built" "/reference:$core" "/reference:$forms" /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll "$root\src\NativeDesktop.cs" "$root\src\WallpaperForm.cs" "$root\src\Program.cs" "$root\src\StartupSettings.cs"
+& $csc /nologo /target:winexe /platform:x64 /optimize+ /utf8output "/win32manifest:$root\app.manifest" "/win32icon:$root\axi.ico" "/resource:$root\axi.ico,axi.ico" "/out:$built" "/reference:$core" "/reference:$forms" /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll "$root\src\NativeDesktop.cs" "$root\src\WallpaperForm.cs" "$root\src\Program.cs" "$root\src\StartupSettings.cs" "$root\src\AssemblyInfo.cs"
 if($LASTEXITCODE -ne 0){throw 'Falló la compilación Windows'}
 Copy-Item -LiteralPath $built -Destination $out -Force
 if((Get-FileHash -LiteralPath $built -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $out -Algorithm SHA256).Hash){throw 'No coincide la copia del binario'}
