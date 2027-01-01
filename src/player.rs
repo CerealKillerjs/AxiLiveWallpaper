@@ -24,10 +24,9 @@ use windows::{
 };
 
 use crate::{
-    drift::{
-        self,
-        world::{World, ease},
-    },
+    city::{self, City},
+    drift::world::{self, World, ease},
+    film,
     gpu::FORMAT,
     monitor::{
         sensors::Sensors,
@@ -36,7 +35,7 @@ use crate::{
     settings::{Background, Settings},
     wave::{
         self,
-        look::{DRIFT, ENTRANCE_MS, entrance, shade},
+        look::{DRIFT, ENTRANCE_MS, entrance, night, shade},
         renderer::Scene,
         spline::Spline,
     },
@@ -177,11 +176,13 @@ fn pack(size: (u32, u32)) -> u64 {
 enum Motion {
     Wave(Box<Spline>),
     Drift(Box<World>),
+    City(City),
 }
 
 enum Renderer {
     Wave(wave::renderer::Renderer),
-    Drift(drift::renderer::Renderer),
+    Drift(film::Renderer<world::Moment>),
+    City(film::Renderer<city::Moment>),
 }
 
 struct Clock {
@@ -194,14 +195,15 @@ struct Clock {
     sensors: Option<Sensors>,
 }
 
-/// Milliseconds that Deriva takes to appear.
-const DRIFT_ENTRANCE_MS: f64 = 1600.0;
+/// Milliseconds that Deriva, the city and the monitor take to appear.
+const SOFT_ENTRANCE_MS: f64 = 1600.0;
 
 impl Renderer {
     fn new(motion: &Motion) -> Result<Self> {
         Ok(match motion {
             Motion::Wave(_) => Self::Wave(wave::renderer::Renderer::new()?),
-            Motion::Drift(_) => Self::Drift(drift::renderer::Renderer::new()?),
+            Motion::Drift(_) => Self::Drift(film::Renderer::new()?),
+            Motion::City(_) => Self::City(film::Renderer::new()?),
         })
     }
 
@@ -209,11 +211,12 @@ impl Renderer {
         match self {
             Self::Wave(r) => &r.device,
             Self::Drift(r) => &r.device,
+            Self::City(r) => &r.device,
         }
     }
 }
 
-/// Each time the bars start somewhere else.
+/// Each time the bars, or the flight over the city, start somewhere else.
 fn seed() -> u32 {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     now.map_or(1, |t| t.as_millis() as u32)
@@ -224,6 +227,7 @@ fn run(shared: &Shared) {
         motion: match shared.settings.background {
             Background::Wave => Motion::Wave(Box::default()),
             Background::Drift => Motion::Drift(Box::new(World::new(seed(), shared.settings.clock))),
+            Background::City => Motion::City(City::new(seed())),
         },
         time: 0.0,
         entrance: 0.0,
@@ -358,8 +362,14 @@ fn play(shared: &Shared, clock: &mut Clock) -> Result<()> {
             }
             (Renderer::Drift(renderer), Motion::Drift(world)) => {
                 world.advance(elapsed.min(0.1));
-                let fade = ease(clock.entrance / DRIFT_ENTRANCE_MS);
+                let fade = ease(clock.entrance / SOFT_ENTRANCE_MS);
                 renderer.draw(&world.moment(hour(), fade, pixels), output, pixels, pace.period)?;
+            }
+            (Renderer::City(renderer), Motion::City(city)) => {
+                city.advance(elapsed.min(0.1));
+                let fade = ease(clock.entrance / SOFT_ENTRANCE_MS);
+                let moment = city.moment(night(&settings.look, hour()), fade, pixels);
+                renderer.draw(&moment, output, pixels, pace.period)?;
             }
             _ => unreachable!("the renderer is made for the motion"),
         }
@@ -372,7 +382,7 @@ fn play(shared: &Shared, clock: &mut Clock) -> Result<()> {
                 (shared.dpi.load(Relaxed) as f32 / 96.0).max(pixels.1 as f32 / 1152.0),
                 &sensors.latest(),
                 elapsed.min(0.1),
-                ease(clock.entrance / DRIFT_ENTRANCE_MS) as f32,
+                ease(clock.entrance / SOFT_ENTRANCE_MS) as f32,
             );
             // The background goes on without it. If the graphics card is gone, Present tells, and
             // everything starts again.

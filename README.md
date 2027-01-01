@@ -6,6 +6,8 @@ Animated wallpapers for Windows. They draw in real time behind your desktop icon
 
 ![Deriva](docs/deriva.png)
 
+![Ciudad de datos](docs/ciudad.png)
+
 ## Install
 
 Download `AxiLiveWallpaper-<version>-Setup.exe` from [the latest release](https://github.com/CerealKillerjs/AxiLiveWallpaper/releases/latest) and run it. It installs for your user only and does not need administrator rights. You can also install and update it from Centauri Launcher.
@@ -16,10 +18,10 @@ The installer is not signed, so Windows SmartScreen may warn you the first time.
 
 ## Use
 
-- Choose the background: **Onda**, the wave, or **Deriva**, a slow fall through fog between bars of glass that bump into each other.
-- For the wave, choose its colour (the one of each month, or the petrol blue of Deriva), mood and particles. In Deriva, **Marcar la hora con las barras** turns the bars into a clock.
+- Choose the background: **Onda**, the wave, or **Deriva**, a slow fall through fog between bars of glass that bump into each other, or **Ciudad de datos**, a flight over a city of glass blocks in fog, with data in the walls and lights along the streets.
+- For the wave, choose its colour (the one of each month, or the petrol blue of Deriva), mood and particles. The mood also sets the day and the night of the city; **Automático** follows the clock. In Deriva, **Marcar la hora con las barras** turns the bars into a clock.
 - **Mostrar CPU, GPU y RAM** adds three small frames in the top right corner with the load of the processor, the graphics card and the memory. They are off at first. They do not show the temperature of the processor, because Windows does not give it to normal programs.
-- Choose the frame rate (30, 60 or your screen's own rate) and screen. Deriva draws with less detail when the graphics card is slow.
+- Choose the frame rate (30, 60 or your screen's own rate) and screen. Deriva and the city draw with less detail when the graphics card is slow.
 - **Vista previa** shows a preview. **Aplicar al escritorio** puts the background behind your icons.
 - Closing the window hides it in the tray. Use the tray icon to pause, stop or exit.
 - **Inicio de Windows** turns starting with Windows on or off.
@@ -43,9 +45,9 @@ rustup target add x86_64-pc-windows-gnu
 ./build.sh
 ```
 
-The program and its installer are created in `dist`. The compiled shaders are in the repository; run `shaders/build.sh` after changing `shaders/wave.hlsl` or `shaders/drift.hlsl`.
+The program and its installer are created in `dist`. The compiled shaders are in the repository; run `shaders/build.sh` after changing `shaders/wave.hlsl`, `shaders/drift.hlsl` or `shaders/city.hlsl`.
 
-`original/` is the TypeScript renderer that versions up to 0.2 ran in a browser. `cargo test` checks that the Rust code gives the same numbers, using values that `tests/fixtures/make.mjs` took from the 0.2.1 release. `examples/capture.rs` draws frames at fixed moments to compare them as images. `examples/drift.rs` measures Deriva on each graphics card.
+`original/` is the TypeScript renderer that versions up to 0.2 ran in a browser. `cargo test` checks that the Rust code gives the same numbers, using values that `tests/fixtures/make.mjs` took from the 0.2.1 release. `examples/capture.rs` draws frames at fixed moments to compare them as images. `examples/drift.rs` measures Deriva and the city on each graphics card.
 
 ## Credits
 

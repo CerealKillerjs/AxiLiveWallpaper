@@ -1,27 +1,38 @@
-//! Draws Deriva with Direct3D 11: the scene, its depth of field, a glow and the film grain.
+//! Draws Deriva and the data city with Direct3D 11: the scene, its depth of field, a glow and the
+//! film grain.
+
+mod meter;
+
+use std::marker::PhantomData;
 
 use windows::{
     Win32::Graphics::{Direct3D::*, Direct3D11::*, Dxgi::Common::*},
     core::Result,
 };
 
-use super::{meter::Meter, world::Moment};
 use crate::gpu::{self, made, write_rows};
+use meter::Meter;
 
 /// How much work goes into each frame. Slower graphics cards draw the scene smaller.
-struct Detail {
+pub struct Detail {
     /// The scene has this many times fewer pixels across.
-    divide: u32,
-    /// Two looks per pixel, and a finer blur.
-    fine: bool,
+    pub divide: u32,
+    /// Index in `SCENES`.
+    pub scene: usize,
+    /// A finer blur.
+    pub fine: bool,
 }
 
-const DETAILS: [Detail; 4] = [
-    Detail { divide: 2, fine: true },
-    Detail { divide: 2, fine: false },
-    Detail { divide: 3, fine: false },
-    Detail { divide: 4, fine: false },
-];
+/// What the shaders of a scene need in each frame. Its first four rows are the ones of
+/// `cbuffer Moment` in drift.hlsl, which has the steps that all the scenes share.
+pub trait Moment: Copy {
+    /// Compiled pixel shaders.
+    const SCENES: &[&[u8]];
+    /// From the finest to the lightest.
+    const DETAILS: &[Detail];
+    /// The size of the texture being drawn goes here.
+    fn target(&mut self) -> &mut [f32; 4];
+}
 
 /// The part of the time between frames that the wallpaper may keep the graphics card busy.
 const SHARE: f64 = 0.3;
@@ -41,35 +52,38 @@ struct Targets {
 
 struct Pass {
     vertex: ID3D11VertexShader,
+    scene: Vec<ID3D11PixelShader>,
     /// Light and fine.
-    scene: [ID3D11PixelShader; 2],
     lens: [ID3D11PixelShader; 2],
     glow: [ID3D11PixelShader; 2],
     last: ID3D11PixelShader,
 }
 
-pub struct Renderer {
+pub struct Renderer<M> {
     pub device: ID3D11Device,
     pub context: ID3D11DeviceContext,
     pass: Pass,
     constants: ID3D11Buffer,
     targets: Option<Targets>,
-    /// Index in `DETAILS`.
+    /// Index in `M::DETAILS`.
     detail: usize,
     meter: Meter,
     /// It has checked its speed at least once with this detail.
     settled: bool,
     /// Milliseconds the graphics card took per frame, the last time it was measured.
     pub time: f64,
+    moment: PhantomData<M>,
 }
 
+/// A compiled shader, as bytes.
 macro_rules! shader {
     ($name:literal) => {
-        include_bytes!(concat!("../../shaders/Drift", $name, ".cso"))
+        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/shaders/", $name, ".cso"))
     };
 }
+pub(crate) use shader;
 
-impl Renderer {
+impl<M: Moment> Renderer<M> {
     pub fn new() -> Result<Self> {
         let (device, context) = gpu::device()?;
         Self::with(device, context)
@@ -80,13 +94,13 @@ impl Renderer {
         let pixel = |code: &[u8]| made(|o| unsafe { d.CreatePixelShader(code, None, Some(o)) });
         unsafe {
             let pass = Pass {
-                vertex: made(|o| d.CreateVertexShader(shader!("VS"), None, Some(o)))?,
-                scene: [pixel(shader!("SceneLightPS"))?, pixel(shader!("ScenePS"))?],
-                lens: [pixel(shader!("LensLightPS"))?, pixel(shader!("LensPS"))?],
-                glow: [pixel(shader!("BloomXPS"))?, pixel(shader!("BloomYPS"))?],
-                last: pixel(shader!("FinalPS"))?,
+                vertex: made(|o| d.CreateVertexShader(shader!("DriftVS"), None, Some(o)))?,
+                scene: M::SCENES.iter().map(|code| pixel(code)).collect::<Result<_>>()?,
+                lens: [pixel(shader!("DriftLensLightPS"))?, pixel(shader!("DriftLensPS"))?],
+                glow: [pixel(shader!("DriftBloomXPS"))?, pixel(shader!("DriftBloomYPS"))?],
+                last: pixel(shader!("DriftFinalPS"))?,
             };
-            let constants = gpu::constants::<Moment>(d)?;
+            let constants = gpu::constants::<M>(d)?;
             let sampler = gpu::linear_sampler(d)?;
             context.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             context.VSSetShader(&pass.vertex, None);
@@ -100,6 +114,7 @@ impl Renderer {
                 detail: 0,
                 settled: false,
                 time: 0.0,
+                moment: PhantomData,
                 device,
                 context,
             })
@@ -113,20 +128,30 @@ impl Renderer {
 
     /// Draws one frame into `output`, a texture of `size` pixels. `period` is the time between
     /// frames in seconds, to choose a detail that this graphics card can afford.
-    pub fn draw(&mut self, moment: &Moment, output: &ID3D11Texture2D, size: (u32, u32), period: f64) -> Result<()> {
+    pub fn draw(&mut self, moment: &M, output: &ID3D11Texture2D, size: (u32, u32), period: f64) -> Result<()> {
         self.choose_detail(period * 1000.0 * SHARE);
+        let detail = &M::DETAILS[self.detail];
         if self.targets.as_ref().is_none_or(|t| t.size != size) {
             // Free the old ones first, so both never take up memory at once.
             self.targets = None;
-            self.targets = Some(Targets::new(&self.device, size, DETAILS[self.detail].divide)?);
+            self.targets = Some(Targets::new(&self.device, size, detail.divide)?);
         }
         let view = made(|o| unsafe { self.device.CreateRenderTargetView(output, None, Some(o)) })?;
         self.meter.begin(&self.context);
         let t = self.targets.as_ref().unwrap();
-        let fine = DETAILS[self.detail].fine as usize;
         let steps = [
-            (&self.pass.scene[fine], &t.scene.view, t.scene.size, [None, None]),
-            (&self.pass.lens[fine], &t.lens.view, t.lens.size, [Some(&t.scene), None]),
+            (
+                &self.pass.scene[detail.scene],
+                &t.scene.view,
+                t.scene.size,
+                [None, None],
+            ),
+            (
+                &self.pass.lens[detail.fine as usize],
+                &t.lens.view,
+                t.lens.size,
+                [Some(&t.scene), None],
+            ),
             (
                 &self.pass.glow[0],
                 &t.glow[0].view,
@@ -144,7 +169,7 @@ impl Renderer {
         let c = &self.context;
         for (shader, to, (w, h), from) in steps {
             let mut moment = *moment;
-            moment.target = [w as f32, h as f32, 0.0, 0.0];
+            *moment.target() = [w as f32, h as f32, 0.0, 0.0];
             unsafe {
                 write_rows(c, (&self.constants).into(), &[moment], 1)?;
                 // A texture cannot be read and drawn at once.
@@ -173,12 +198,12 @@ impl Renderer {
             return;
         };
         self.time = time;
-        let last = DETAILS.len() - 1;
+        let last = M::DETAILS.len() - 1;
         let wanted = match time / budget {
             r if r > 5.0 => self.detail + 3,
             r if r > 2.0 => self.detail + 2,
             r if r > 1.0 => self.detail + 1,
-            // Each detail costs at most about double the next, so this does not go back and forth.
+            // No detail costs five times the next one, so this does not go back and forth.
             r if r < 0.2 => self.detail.saturating_sub(1),
             _ => self.detail,
         }

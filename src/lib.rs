@@ -1,8 +1,10 @@
 //! AXI Live Wallpaper: animated backgrounds behind the desktop icons.
 #![cfg(windows)]
 
+pub mod city;
 pub mod desktop;
 pub mod drift;
+pub mod film;
 pub mod gpu;
 pub mod monitor;
 pub mod panel;

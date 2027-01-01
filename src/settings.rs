@@ -18,6 +18,7 @@ pub enum Background {
     #[default]
     Wave,
     Drift,
+    City,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,7 +28,7 @@ pub struct Settings {
     pub clock: bool,
     /// A card with the load of the processor, the graphics card and the memory.
     pub monitor: bool,
-    /// The wave, and the frame rate of any background.
+    /// The wave, the moment of the day also for the city, and the frame rate of any background.
     pub look: Look,
     pub all_screens: bool,
     pub auto_pause: bool,
@@ -89,6 +90,7 @@ impl Settings {
             match self.background {
                 Background::Wave => "wave",
                 Background::Drift => "drift",
+                Background::City => "city",
             },
             self.clock,
             self.monitor,
@@ -116,6 +118,7 @@ impl Settings {
         Self {
             background: match fields.get("background") {
                 Some(&"\"drift\"") => Background::Drift,
+                Some(&"\"city\"") => Background::City,
                 _ => Background::Wave,
             },
             clock: flag("clock", default.clock),
@@ -227,7 +230,10 @@ mod tests {
             auto_pause: false,
             apply_on_login: false,
         };
-        assert_eq!(Settings::parse(&settings.json()), settings);
+        for background in [Background::Wave, Background::Drift, Background::City] {
+            let settings = Settings { background, ..settings };
+            assert_eq!(Settings::parse(&settings.json()), settings);
+        }
     }
 
     #[test]
