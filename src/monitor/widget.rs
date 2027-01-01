@@ -44,7 +44,8 @@ pub struct Widget {
     factory: ID2D1Factory1,
     write: IDWriteFactory,
     fonts: Fonts,
-    accent: Accent,
+    /// It may change while the background turns into another one.
+    pub accent: Accent,
     /// The frame of the window. It must go before the window changes its size.
     target: Option<ID2D1Bitmap1>,
     card: Option<Card>,
@@ -68,6 +69,7 @@ struct Card {
     /// What the picture shows.
     loads: [f32; 3],
     reading: Reading,
+    accent: Accent,
 }
 
 impl Widget {
@@ -190,7 +192,9 @@ impl Widget {
                 before[i] + left * step
             }
         });
-        let same = old.as_ref().is_some_and(|c| c.loads == loads && c.reading == *reading);
+        let same = old
+            .as_ref()
+            .is_some_and(|c| c.loads == loads && c.reading == *reading && c.accent == self.accent);
         let mut card = match old {
             Some(card) => card,
             None => self.new_card(scale)?,
@@ -199,6 +203,7 @@ impl Widget {
         if !same {
             card.loads = loads;
             card.reading = *reading;
+            card.accent = self.accent;
             self.paint(&card)?;
         }
         self.card = Some(card);
@@ -228,6 +233,7 @@ impl Widget {
                 waited: 0.0,
                 loads: [0.0; 3],
                 reading: Reading::default(),
+                accent: self.accent,
             })
         }
     }

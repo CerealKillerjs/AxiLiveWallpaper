@@ -6,7 +6,7 @@ pub const LIGHTS: usize = 5;
 /// Points in the wake of each light.
 pub const TRAIL: usize = 8;
 
-type V = [f64; 3];
+pub(crate) type V = [f64; 3];
 
 /// Same layout as `cbuffer Moment` in drift.hlsl.
 #[repr(C)]
@@ -15,6 +15,7 @@ pub struct Moment {
     /// Width, height, time and frame of the grain.
     pub screen: [f32; 4],
     pub camera: [f32; 4],
+    /// And how much of the blur is missing.
     pub fade: [f32; 4],
     /// Size of the texture being drawn.
     pub target: [f32; 4],
@@ -28,9 +29,9 @@ pub struct Moment {
 pub struct Bar {
     pub center: V,
     /// Unit vectors along the width, the thickness and the length.
-    axes: [V; 3],
+    pub(crate) axes: [V; 3],
     /// Half sizes along them.
-    half: V,
+    pub(crate) half: V,
     speed: V,
     spin: V,
     /// The spin it returns to after a bump.
@@ -48,6 +49,7 @@ pub struct Bar {
     pub here: bool,
 }
 
+#[derive(Clone)]
 pub struct World {
     pub time: f64,
     pub bars: [Bar; BARS],
@@ -56,6 +58,10 @@ pub struct World {
     /// The bars are in a ring that tells the hour.
     ring: bool,
     random: u32,
+    /// The bars that become towers of the city. No new ones form then.
+    pub(crate) keep: Option<[bool; BARS]>,
+    /// How much of that change has gone by: the other bars rush past.
+    pub(crate) rush: f64,
 }
 
 impl World {
@@ -66,6 +72,8 @@ impl World {
             bumps: 0,
             ring: clock,
             random: seed,
+            keep: None,
+            rush: 0.0,
         };
         for k in 0..BARS {
             if clock {
@@ -132,7 +140,9 @@ impl World {
         let bar = &mut self.bars[k];
         bar.center = [x * far, y * far, 8.7 + 0.35 * (self.time * 0.21 + n * 1.7).sin()];
         bar.half = [0.20, 0.20, if quarter { 1.30 } else { 0.90 }];
-        bar.point(
+        // They never point ahead, so none of them turns over on the way.
+        bar.point_from(
+            [0.0, 0.0, 1.0],
             unit([x, y, 0.55 * (self.time * 0.11 + n * 0.8).sin()]),
             self.time * (0.09 + 0.004 * n) * side + n,
         );
@@ -146,6 +156,16 @@ impl World {
         for _ in 0..steps as usize {
             self.step(seconds / steps);
         }
+    }
+
+    /// The same, but the bars only fall at a part of their `pace`.
+    pub fn advance_slowly(&mut self, seconds: f64, pace: f64) {
+        if self.ring {
+            return self.advance(seconds);
+        }
+        let end = self.time + seconds;
+        self.advance(seconds * pace);
+        self.time = end;
     }
 
     fn step(&mut self, dt: f64) {
@@ -163,8 +183,17 @@ impl World {
             let bar = &mut self.bars[k];
             // It went past the viewer, where nothing of it shows any more.
             if !bar.here || bar.center[2] + bar.axes[2][2].abs() * bar.half[2] < 1.0 {
-                self.place(k, 23.0, 25.5, 11.0);
+                if self.keep.is_some() {
+                    bar.here = false;
+                } else {
+                    self.place(k, 23.0, 25.5, 11.0);
+                }
             } else {
+                match self.keep {
+                    Some(keep) if keep[k] => bar.speed[2] *= 1.0 - (self.rush * 3.0).min(1.0) * dt,
+                    Some(_) => bar.center[2] -= 9.0 * self.rush * dt,
+                    None => {}
+                }
                 bar.drift(dt);
             }
         }
@@ -243,6 +272,11 @@ impl Bar {
         } else {
             [0.0, 1.0, 0.0]
         };
+        self.point_from(up, along, roll);
+    }
+
+    /// The same, with its thickness towards `up` before the roll.
+    fn point_from(&mut self, up: V, along: V, roll: f64) {
         let side = unit(cross(up, along));
         self.axes = [side, cross(along, side), along];
         self.turn(along, roll);
@@ -299,7 +333,7 @@ impl Bar {
 
 /// When two bars are closer than `gap`: the direction from `a` to `b` in which they overlap
 /// least, and how much.
-fn touch(a: &Bar, b: &Bar, gap: f64) -> Option<(V, f64)> {
+pub(crate) fn touch(a: &Bar, b: &Bar, gap: f64) -> Option<(V, f64)> {
     let d = add(b.center, a.center, -1.0);
     let reach = dot(a.half, a.half).sqrt() + dot(b.half, b.half).sqrt() + gap;
     if dot(d, d) > reach * reach {
@@ -382,7 +416,7 @@ fn push(a: &mut Bar, b: &mut Bar, ra: V, rb: V, n: V, by: f64) {
     b.spin = add(b.spin, b.spun(cross(rb, n)), by);
 }
 
-fn light(i: usize, t: f64) -> V {
+pub(crate) fn light(i: usize, t: f64) -> V {
     let n = i as f64;
     let side = if i % 2 == 1 { -1.0 } else { 1.0 };
     let (sin, cos) = (t * (0.105 + 0.022 * n) * side + n * 2.4).sin_cos();
@@ -396,15 +430,15 @@ pub fn ease(x: f64) -> f64 {
 }
 
 /// a + b · k
-fn add(a: V, b: V, k: f64) -> V {
+pub(crate) fn add(a: V, b: V, k: f64) -> V {
     std::array::from_fn(|i| a[i] + b[i] * k)
 }
 
-fn dot(a: V, b: V) -> f64 {
+pub(crate) fn dot(a: V, b: V) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn cross(a: V, b: V) -> V {
+pub(crate) fn cross(a: V, b: V) -> V {
     [
         a[1] * b[2] - a[2] * b[1],
         a[2] * b[0] - a[0] * b[2],
@@ -412,12 +446,12 @@ fn cross(a: V, b: V) -> V {
     ]
 }
 
-fn unit(v: V) -> V {
+pub(crate) fn unit(v: V) -> V {
     let length = dot(v, v).sqrt().max(1e-9);
     v.map(|x| x / length)
 }
 
-fn four(v: V, w: f64) -> [f32; 4] {
+pub(crate) fn four(v: V, w: f64) -> [f32; 4] {
     [v[0] as f32, v[1] as f32, v[2] as f32, w as f32]
 }
 
@@ -462,6 +496,18 @@ mod tests {
             before = world.bars;
         }
         assert!(born > 5, "{born}");
+    }
+
+    #[test]
+    fn the_clock_turns_evenly() {
+        let mut world = World::new(1, true);
+        for _ in 0..60 * 120 {
+            let before = world.bars;
+            world.advance(1.0 / 60.0);
+            for (a, b) in world.bars.iter().zip(&before) {
+                assert!((0..3).all(|i| dot(a.axes[i], b.axes[i]) > 0.9999));
+            }
+        }
     }
 
     #[test]

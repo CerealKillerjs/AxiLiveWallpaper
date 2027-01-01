@@ -4,16 +4,22 @@
 // uv goes from the top left corner and y of the world goes up. R: width, height, time and grain.
 // C.x: first row of blocks, and C.y: how far we are into it, apart so that they stay exact.
 // O.x: fade, O.y: night. S.xy: size of the target.
+// change.hlsl also uses what is not inside of #ifndef CHANGE.
+#ifndef CHANGE
 cbuffer Moment : register(b0) { float4 R, C, O, S; };
+#define ROW C.x
+#endif
 /* 0 is the finest. Each entry point sets it. */
 static int detail=0;
 
+#ifndef CHANGE
 float sq(float x){return x*x;}
 float hash(float2 p){float3 q=frac(float3(p.x,p.y,p.x)*0.1031);q+=dot(q,q.yzx+33.33);return frac((q.x+q.y)*q.z);}
 float noise(float2 p){
   float2 i=floor(p),f=frac(p);f=f*f*(3.0-2.0*f);
   return lerp(lerp(hash(i),hash(i+float2(1,0)),f.x),lerp(hash(i+float2(0,1)),hash(i+float2(1,1)),f.x),f.y);
 }
+#endif
 float3 air(float3 d){
   float n=noise(float2(d.x*2.6,d.y*5.0)+R.z*0.012);
   float up=d.y+0.03;
@@ -34,11 +40,11 @@ float run(float across,float along,float first,float axis,float wide){
   float x=across-k;
   return comet*(exp(-x*x/wide)+0.20*exp(-x*x/(wide*30.0)));
 }
-float traffic(float2 p,float wide){return run(p.x,p.y+C.x,0.0,0.0,wide)+run(p.y,p.x,C.x,1.0,wide);}
+float traffic(float2 p,float wide){return run(p.x,p.y+ROW,0.0,0.0,wide)+run(p.y,p.x,ROW,1.0,wide);}
 
 /* The fog moves slowly between the blocks, thicker in some districts. */
 float fogAt(float3 w,float s){
-  w.z+=C.x;
+  w.z+=ROW;
   float n=noise(w.xz*0.42+float2(R.z*0.045,-R.z*0.028));
   if(detail==0)n=0.68*n+0.32*noise(w.xz*1.25-float2(R.z*0.05,R.z*0.02));
   float low=exp(-max(w.y,0.0)*(4.2-2.4*n))*(0.16+0.80*n);
@@ -48,8 +54,12 @@ float fogAt(float3 w,float s){
 /* Pale far away, dark between the blocks nearby. */
 float3 fogColor(float3 d,float s){return air(float3(d.x,-0.03,d.z))*lerp(0.26,0.80,1.0-exp(-s*s*0.0030));}
 
+#ifndef CHANGE
 /* From 1 to 2 when the scene is small, so that the thin lines do not break into dots. */
 float coarse(){return clamp(720.0/S.y,1.0,2.0);}
+#define RAISED(y) y
+#define FIRST first>39.0
+#endif
 
 /* One box of glass. It adds its colour to sum and takes its share of left. */
 void block(float3 o,float3 d,float3 m,float2 cell,float3 mid,float3 h,float top,float id,float end,inout float3 sum,inout float left,inout float first){
@@ -71,7 +81,7 @@ void block(float3 o,float3 d,float3 m,float2 cell,float3 mid,float3 h,float top,
   c+=float3(0.11,0.46,0.58)*rim*(roof?0.60:0.20);
   /* Data: rows of light inside the walls, whose length changes from time to time. */
   if(!roof&&s<17.0&&id>0.30){
-    float u=sideX?p.z/h.z:p.x/h.x,row=w.y*9.0,k=floor(row);
+    float u=sideX?p.z/h.z:p.x/h.x,row=RAISED(w.y)*9.0,k=floor(row);
     float beat=R.z*0.10+hash(float2(k,id*91.0))*9.0,q0=floor(beat),q1=frac(beat);
     float2 at=float2(k+id*57.0,sideX?3.0:8.0);
     float len=lerp(hash(at+q0*1.7),hash(at+q0*1.7+1.7),smoothstep(0.75,1.0,q1));
@@ -83,17 +93,21 @@ void block(float3 o,float3 d,float3 m,float2 cell,float3 mid,float3 h,float top,
   float life=smoothstep(0.80,1.0,hash(cell+77.7))*sq(0.5+0.5*sin(R.z*0.30+id*50.0));
   c+=float3(0.035,0.330,0.460)*life*(0.20+deep)*(0.25+0.75*up);
   float climb=frac(R.z*0.055+id*13.0)*3.2;
-  if(top>1.0)c+=float3(0.10,0.62,0.78)*exp(-sq((w.y-climb*top)*5.5))*(roof?0.0:0.55)*step(0.45,hash(cell+12.0));
+  if(RAISED(top)>1.0)c+=float3(0.10,0.62,0.78)*exp(-sq((RAISED(w.y)-climb*RAISED(top))*5.5))*(roof?0.0:0.55)*step(0.45,hash(cell+12.0));
   float fres=pow(abs(1.0-abs(roof?d.y:(sideX?d.x:d.z))),4.0);
   c+=air(float3(d.x,abs(d.y)*0.25,d.z))*fres*(roof?1.0:0.6);
   /* The lights of the street on the foot of the walls. */
   if(!roof&&w.y<1.0)c+=float3(0.12,0.80,1.00)*traffic(w.xz,0.055)*exp(-w.y*3.4)*lerp(0.55,0.85,night);
   float alpha=clamp(0.52+0.30*fres+0.15*rim+0.14*deep,0.0,0.94);
   c=lerp(c,fogColor(d,s),fogAt(w,s));
+#ifdef CHANGE
+  c=lerp(Haze,c,exp(-s*s*Q.y));alpha*=solid;
+#endif
   sum+=left*alpha*c;left*=1.0-alpha;
-  if(first>39.0)first=s;
+  if(FIRST)first=s;
 }
 
+#ifndef CHANGE
 float4 sceneAt(float2 uv){
   float t=R.z;
   float2 q=(uv-0.5)*float2(R.x/R.y,1.0)*1.08*clamp(1.2*R.y/R.x,1.0,1.7);
@@ -161,3 +175,4 @@ float4 CityScenePS(float4 p : SV_Position) : SV_Target {
 }
 float4 CitySceneLightPS(float4 p : SV_Position) : SV_Target { detail=1; return sceneAt(p.xy/S.xy); }
 float4 CitySceneLeastPS(float4 p : SV_Position) : SV_Target { detail=2; return sceneAt(p.xy/S.xy); }
+#endif

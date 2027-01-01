@@ -7,7 +7,7 @@ use crate::{
 };
 
 /// Blocks per second.
-const SPEED: f64 = 0.42;
+pub(crate) const SPEED: f64 = 0.42;
 /// The shader loses precision with time, so after these seconds the flight starts again. The
 /// picture fades out and in meanwhile, which takes `DIP` seconds each.
 const LAP: f64 = 7200.0;
@@ -68,6 +68,15 @@ impl City {
             self.time %= LAP;
             self.again = true;
         }
+    }
+
+    pub(crate) fn time(&self) -> f64 {
+        self.time
+    }
+
+    /// Nothing of starting again falls in the next `seconds`.
+    pub(crate) fn steady(&self, seconds: f64) -> bool {
+        (!self.again || self.time > DIP) && self.time + seconds < LAP - DIP
     }
 
     /// What the shader needs. `night` goes from 0 to 1.

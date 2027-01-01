@@ -2,6 +2,7 @@
 #![cfg(windows)]
 
 pub mod city;
+pub mod cycle;
 pub mod desktop;
 pub mod drift;
 pub mod film;
@@ -10,6 +11,7 @@ pub mod monitor;
 pub mod panel;
 pub mod player;
 pub mod settings;
+pub mod tunnel;
 pub mod wallpaper;
 pub mod wave;
 
