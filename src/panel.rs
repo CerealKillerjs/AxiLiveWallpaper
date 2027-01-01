@@ -39,7 +39,15 @@ type Tones = [COLORREF; 4];
 const PLAIN: Tones = [rgb(44, 56, 74), rgb(52, 67, 88), rgb(119, 136, 163), rgb(15, 19, 26)];
 const ACCENT: Tones = [rgb(32, 92, 144), rgb(38, 110, 172), rgb(107, 157, 202), rgb(11, 31, 49)];
 
-const BACKGROUNDS: [&str; 3] = ["Onda", "Deriva", "Ciudad de datos"];
+const BACKGROUNDS: [&str; 4] = ["Onda", "Túnel", "Deriva", "Ciudad de datos"];
+/// Minutes until one background turns into the next.
+const TURNS: [(&str, u32); 5] = [
+    ("No cambiar", 0),
+    ("Cada 15 minutos", 15),
+    ("Cada 30 minutos", 30),
+    ("Cada hora", 60),
+    ("Cada 3 horas", 180),
+];
 const COLORS: [&str; 13] = [
     "Enero",
     "Febrero",
@@ -79,24 +87,25 @@ const ACTIVE: &str = "Activo detrás de los iconos · X/minimizar conserva el fo
 
 // Controls. The buttons and check boxes send these ids.
 const BACKGROUND: i32 = 100;
-const MONTH: i32 = 101;
-const MOMENT: i32 = 102;
-const RATE: i32 = 103;
-const SCREEN: i32 = 104;
-const PARTICLES: i32 = 105;
-const CLOCK: i32 = 106;
-const MONITOR: i32 = 107;
-const AUTO_PAUSE: i32 = 108;
-const STARTUP: i32 = 109;
+const TURN: i32 = 101;
+const MONTH: i32 = 102;
+const MOMENT: i32 = 103;
+const RATE: i32 = 104;
+const SCREEN: i32 = 105;
+const PARTICLES: i32 = 106;
+const CLOCK: i32 = 107;
+const MONITOR: i32 = 108;
+const AUTO_PAUSE: i32 = 109;
+const STARTUP: i32 = 110;
 /// Rows of the panel, and how many of them are lists.
-const ROWS: i32 = 10;
-const LISTS: i32 = 5;
-const PREVIEW: i32 = 110;
-const APPLY: i32 = 111;
-const STOP: i32 = 112;
-const PAUSE: i32 = 113;
-const HIDE: i32 = 114;
-const EXIT: i32 = 115;
+const ROWS: i32 = 11;
+const LISTS: i32 = 6;
+const PREVIEW: i32 = 111;
+const APPLY: i32 = 112;
+const STOP: i32 = 113;
+const PAUSE: i32 = 114;
+const HIDE: i32 = 115;
+const EXIT: i32 = 116;
 const STATUS: i32 = 120;
 const SUBTITLE: i32 = 121;
 const TITLE: i32 = 122;
@@ -203,7 +212,7 @@ impl Panel {
                 left: 0,
                 top: 0,
                 right: panel.px(500),
-                bottom: panel.px(590),
+                bottom: panel.px(620),
             };
             let _ = AdjustWindowRectExForDpi(&mut r, style, false, WS_EX_CONTROLPARENT, dpi as u32);
             center(window, &mut r);
@@ -266,18 +275,27 @@ impl Panel {
     fn create_controls(&self) {
         let label = |id, text: &str| self.control(w!("STATIC"), text, SS_NOPREFIX, id);
         label(TITLE, "AXI   /   LIVE WALLPAPER");
-        label(SUBTITLE, "Onda, Deriva y Ciudad de datos · Direct3D 11 · entorno local");
+        label(
+            SUBTITLE,
+            "Onda, Túnel, Deriva y Ciudad de datos · Direct3D 11 · entorno local",
+        );
         let row = |i: i32, text: &str| label(LABELS + i, text);
 
         let look = &self.loaded.look;
         // Each label goes right before its control, which is how screen readers pair them.
         row(0, "Fondo");
         self.combo(BACKGROUND, &BACKGROUNDS, self.loaded.background as usize);
-        row(1, "Color de la onda");
+        row(1, "Cambio automático");
+        self.combo(
+            TURN,
+            &TURNS.map(|t| t.0),
+            TURNS.iter().position(|t| t.1 == self.loaded.turn).unwrap_or(0),
+        );
+        row(2, "Color de la onda");
         self.combo(MONTH, &COLORS, look.month as usize - 1);
-        row(2, "Momento / ambiente");
+        row(3, "Momento / ambiente");
         self.combo(MOMENT, &MOMENTS, look.environment);
-        row(3, "Rendimiento");
+        row(4, "Rendimiento");
         self.combo(
             RATE,
             &RATES,
@@ -287,17 +305,17 @@ impl Panel {
                 _ => 2,
             },
         );
-        row(4, "Pantalla");
+        row(5, "Pantalla");
         self.combo(SCREEN, &SCREENS, self.loaded.all_screens as usize);
-        row(5, "Partículas");
+        row(6, "Partículas");
         self.check(PARTICLES, "Polvo de luz", look.particles);
-        row(6, "Reloj");
+        row(7, "Reloj");
         self.check(CLOCK, "Marcar la hora con las barras", self.loaded.clock);
-        row(7, "Monitor");
+        row(8, "Monitor");
         self.check(MONITOR, "Mostrar CPU, GPU y RAM", self.loaded.monitor);
-        row(8, "Rendimiento en juegos");
+        row(9, "Rendimiento en juegos");
         self.check(AUTO_PAUSE, "Pausar en pantalla completa", self.loaded.auto_pause);
-        row(9, "Inicio de Windows");
+        row(10, "Inicio de Windows");
         self.check(
             STARTUP,
             "Abrir en la bandeja al iniciar sesión",
@@ -324,23 +342,29 @@ impl Panel {
 
     fn background(&self) -> Background {
         match self.selected(BACKGROUND) {
-            1 => Background::Drift,
-            2 => Background::City,
+            1 => Background::Tunnel,
+            2 => Background::Drift,
+            3 => Background::City,
             _ => Background::Wave,
         }
     }
 
-    /// Only the options of the chosen background can change.
+    fn turn(&self) -> u32 {
+        TURNS[self.selected(TURN).min(TURNS.len() - 1)].1
+    }
+
+    /// Only the options of the backgrounds that will show can change.
     fn enable_options(&self) {
         let background = self.background();
-        let wave = background == Background::Wave;
+        let all = self.turn() > 0;
+        let wave = all || background == Background::Wave;
         self.enable(MONTH, wave);
-        self.enable(MOMENT, background != Background::Drift);
+        self.enable(MOMENT, wave || background == Background::City);
         self.enable(PARTICLES, wave);
-        self.enable(CLOCK, background == Background::Drift);
+        self.enable(CLOCK, all || background == Background::Drift);
 
         let moments = match background {
-            Background::City => &MOMENTS[..CITY_MOMENTS],
+            Background::City if !all => &MOMENTS[..CITY_MOMENTS],
             _ => &MOMENTS[..],
         };
         if self.send(MOMENT, CB_GETCOUNT, 0, 0) as usize != moments.len() {
@@ -435,18 +459,18 @@ impl Panel {
             }
         }
         for (id, x, y, w) in [
-            (PREVIEW, 24, 419, 140),
-            (APPLY, 174, 419, 190),
-            (STOP, 374, 419, 102),
-            (PAUSE, 24, 467, 180),
-            (HIDE, 215, 467, 150),
-            (EXIT, 374, 467, 102),
+            (PREVIEW, 24, 449, 140),
+            (APPLY, 174, 449, 190),
+            (STOP, 374, 449, 102),
+            (PAUSE, 24, 497, 180),
+            (HIDE, 215, 497, 150),
+            (EXIT, 374, 497, 102),
         ] {
             set_font(id, fonts.text);
             place(id, px(x), px(y), px(w), px(36));
         }
         set_font(STATUS, fonts.text);
-        place(STATUS, px(24) + pad, px(522), px(450) - pad, px(56));
+        place(STATUS, px(24) + pad, px(552), px(450) - pad, px(56));
         let _ = unsafe { InvalidateRect(Some(self.window), None, true) };
     }
 
@@ -729,6 +753,7 @@ impl Panel {
     fn settings(&self, apply_on_login: bool) -> Settings {
         Settings {
             background: self.background(),
+            turn: self.turn(),
             clock: self.checked(CLOCK),
             monitor: self.checked(MONITOR),
             look: Look {
@@ -832,7 +857,11 @@ impl Panel {
             self.update_buttons();
             self.unattended.set(false);
             if !on_desktop {
-                self.status("Vista previa activa (el fondo del escritorio no cambia).");
+                self.status(if self.turn() > 0 {
+                    "Vista previa activa · aquí cambia cada 10 segundos para que lo veas."
+                } else {
+                    "Vista previa activa (el fondo del escritorio no cambia)."
+                });
                 return;
             }
             self.status(ACTIVE);
@@ -959,7 +988,7 @@ impl Panel {
                 // Enter presses the button with the focus.
                 let focus = unsafe { GetFocus() };
                 let focused = unsafe { GetDlgCtrlID(focus) };
-                if id == BACKGROUND && wparam.0 >> 16 == CBN_SELCHANGE as usize {
+                if (id == BACKGROUND || id == TURN) && wparam.0 >> 16 == CBN_SELCHANGE as usize {
                     self.enable_options();
                 } else if id == IDOK.0 && (PREVIEW..=EXIT).contains(&focused) {
                     self.command(focused);
@@ -1011,7 +1040,7 @@ impl Panel {
                 let info = unsafe { &mut *(lparam.0 as *mut MINMAXINFO) };
                 info.ptMinTrackSize = POINT {
                     x: self.px(516),
-                    y: self.px(625),
+                    y: self.px(655),
                 };
                 return done;
             }

@@ -78,6 +78,44 @@ impl Frame {
     }
 }
 
+/// What the ribbon is on its way from or to. Same layout as `cbuffer Change` in wave.hlsl.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct Change {
+    /// 1 from the city, 2 into the tunnel.
+    pub kind: f32,
+    /// Width of the view of the other background.
+    pub width: f32,
+    pub aspect: f32,
+    /// How far the sheet over the city has become the ribbon.
+    pub fold: f32,
+    pub camera: [f32; 4],
+    pub view: [[f32; 4]; 4],
+    pub swell: [f32; 4],
+    /// Angle of the camera, curl, perspective and stretch.
+    pub turn: [f32; 4],
+    /// Bank, ripples, how far it follows the tunnel, and how soft its edges are.
+    pub roll: [f32; 4],
+    /// Drop, glass, how much the corners tell how it faces us, and how thin it is.
+    pub body: [f32; 4],
+    /// Time of the tunnel, how much its threads shine, and the light at its end.
+    pub threads: [f32; 4],
+    pub way: [[f32; 4]; 2],
+    pub shown: f32,
+    pub gleam: f32,
+    pub white: f32,
+    /// How much of the plate hides the other background.
+    pub cover: f32,
+}
+
+/// What only the changes need.
+struct Changing {
+    constants: ID3D11Buffer,
+    plate_ps: ID3D11PixelShader,
+    ribbon_vs: ID3D11VertexShader,
+    ribbon_ps: ID3D11PixelShader,
+}
+
 struct Target {
     size: (u32, u32),
     texture: ID3D11Texture2D,
@@ -88,10 +126,15 @@ pub struct Renderer {
     pub device: ID3D11Device,
     pub context: ID3D11DeviceContext,
     target: Option<Target>,
+    changing: Option<Changing>,
     heights: ID3D11Texture2D,
+    heights_view: ID3D11ShaderResourceView,
+    sampler: ID3D11SamplerState,
+    raster: ID3D11RasterizerState,
     field: Box<[f32; WIDTH * HEIGHT]>,
     constants: ID3D11Buffer,
     grid: ID3D11Buffer,
+    grid_indices: ID3D11Buffer,
     sparks: ID3D11Buffer,
     plate_vs: ID3D11VertexShader,
     plate_ps: ID3D11PixelShader,
@@ -114,6 +157,10 @@ macro_rules! shader {
 impl Renderer {
     pub fn new() -> Result<Self> {
         let (device, context) = gpu::device()?;
+        Self::with(device, context)
+    }
+
+    pub fn with(device: ID3D11Device, context: ID3D11DeviceContext) -> Result<Self> {
         let d = &device;
         let (vertices, indices) = grid();
         unsafe {
@@ -121,25 +168,7 @@ impl Renderer {
             let spark_code = shader!("SparkVS");
             let grid = buffer(d, &vertices, D3D11_BIND_VERTEX_BUFFER)?;
             let grid_indices = buffer(d, &indices, D3D11_BIND_INDEX_BUFFER)?;
-            let heights = made(|o| {
-                d.CreateTexture2D(
-                    &D3D11_TEXTURE2D_DESC {
-                        Width: WIDTH as u32,
-                        Height: HEIGHT as u32,
-                        MipLevels: 1,
-                        ArraySize: 1,
-                        Format: DXGI_FORMAT_R32_FLOAT,
-                        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-                        Usage: D3D11_USAGE_DYNAMIC,
-                        BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
-                        CPUAccessFlags: D3D11_CPU_ACCESS_WRITE.0 as u32,
-                        MiscFlags: 0,
-                    },
-                    None,
-                    Some(o),
-                )
-            })?;
-            let heights_view = made(|o| d.CreateShaderResourceView(&heights, None, Some(o)))?;
+            let (heights, heights_view) = gpu::table(d, (WIDTH, HEIGHT), DXGI_FORMAT_R32_FLOAT)?;
             let constants = gpu::constants::<Frame>(d)?;
             let sampler = gpu::linear_sampler(d)?;
             let raster = made(|o| {
@@ -155,20 +184,13 @@ impl Renderer {
                 )
             })?;
 
-            // Everything that is the same in every draw is bound once.
-            context.IASetIndexBuffer(&grid_indices, DXGI_FORMAT_R16_UINT, 0);
-            context.VSSetConstantBuffers(0, Some(&[Some(constants.clone())]));
-            context.PSSetConstantBuffers(0, Some(&[Some(constants.clone())]));
-            context.VSSetShaderResources(0, Some(&[Some(heights_view)]));
-            context.VSSetSamplers(0, Some(&[Some(sampler)]));
-            context.RSSetState(&raster);
-
             Ok(Self {
                 plate_vs: made(|o| d.CreateVertexShader(shader!("PlateVS"), None, Some(o)))?,
                 plate_ps: made(|o| d.CreatePixelShader(shader!("PlatePS"), None, Some(o)))?,
                 ribbon_vs: made(|o| d.CreateVertexShader(ribbon_code, None, Some(o)))?,
                 ribbon_ps: made(|o| d.CreatePixelShader(shader!("RibbonPS"), None, Some(o)))?,
                 ribbon_layout: layout(d, ribbon_code, DXGI_FORMAT_R32G32_FLOAT, false)?,
+                changing: None,
                 spark_vs: made(|o| d.CreateVertexShader(spark_code, None, Some(o)))?,
                 spark_ps: made(|o| d.CreatePixelShader(shader!("SparkPS"), None, Some(o)))?,
                 spark_layout: layout(d, spark_code, DXGI_FORMAT_R32G32B32_FLOAT, true)?,
@@ -178,12 +200,36 @@ impl Renderer {
                 target: None,
                 field: vec![0.0; WIDTH * HEIGHT].try_into().unwrap(),
                 grid,
+                grid_indices,
                 heights,
+                heights_view,
+                sampler,
+                raster,
                 constants,
                 device,
                 context,
             })
         }
+    }
+
+    /// Creates what the changes of background need.
+    pub fn prepare_changes(&mut self) -> Result<()> {
+        let d = &self.device;
+        let code = shader!("ChangeRibbonVS");
+        unsafe {
+            self.changing = Some(Changing {
+                constants: gpu::constants::<Change>(d)?,
+                plate_ps: made(|o| d.CreatePixelShader(shader!("ChangePlatePS"), None, Some(o)))?,
+                ribbon_vs: made(|o| d.CreateVertexShader(code, None, Some(o)))?,
+                ribbon_ps: made(|o| d.CreatePixelShader(shader!("ChangeRibbonPS"), None, Some(o)))?,
+            });
+        }
+        Ok(())
+    }
+
+    /// Gives back the memory of the picture until the next draw.
+    pub fn release(&mut self) {
+        self.target = None;
     }
 
     /// Draws one frame into `output`, a texture of `size` pixels in `FORMAT`.
@@ -194,11 +240,32 @@ impl Renderer {
         output: &ID3D11Texture2D,
         size: (u32, u32),
     ) -> Result<()> {
+        self.draw_over(scene, spline, None, output, size)
+    }
+
+    /// The same, on its way from or to another background, which is already drawn in a picture of
+    /// the same size. `prepare_changes` goes first. The reveal of `scene` is then only for the dust.
+    pub fn draw_over(
+        &mut self,
+        scene: &Scene,
+        spline: &mut Spline,
+        over: Option<(&Change, &ID3D11ShaderResourceView)>,
+        output: &ID3D11Texture2D,
+        size: (u32, u32),
+    ) -> Result<()> {
         spline.write(scene.time * 0.7, &mut self.field);
         self.resize(size)?;
         let c = &self.context;
         let target = self.target.as_ref().unwrap();
+        let over = over.zip(self.changing.as_ref());
         unsafe {
+            // Other renderers may share the device.
+            c.VSSetConstantBuffers(0, Some(&[Some(self.constants.clone())]));
+            c.PSSetConstantBuffers(0, Some(&[Some(self.constants.clone())]));
+            c.VSSetShaderResources(0, Some(&[Some(self.heights_view.clone())]));
+            c.VSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
+            c.RSSetState(&self.raster);
+
             write_rows(c, (&self.heights).into(), &self.field[..], WIDTH)?;
             write_rows(c, (&self.constants).into(), &[Frame::new(scene, size)], 1)?;
 
@@ -215,25 +282,43 @@ impl Renderer {
             c.VSSetShader(&self.plate_vs, None);
             c.PSSetShader(&self.plate_ps, None);
             c.OMSetBlendState(None, None, u32::MAX);
-            c.Draw(3, 0);
+            if let Some(((change, film), changing)) = over {
+                write_rows(c, (&changing.constants).into(), &[*change], 1)?;
+                c.VSSetConstantBuffers(1, Some(&[Some(changing.constants.clone())]));
+                c.PSSetConstantBuffers(1, Some(&[Some(changing.constants.clone())]));
+                c.PSSetShaderResources(0, Some(&[Some(film.clone())]));
+                c.PSSetShader(&changing.plate_ps, None);
+                c.Draw(3, 0);
 
-            if scene.reveal > 0.0 {
+                c.PSSetShaderResources(0, Some(&[None]));
+                c.IASetInputLayout(&self.ribbon_layout);
+                c.VSSetShader(&changing.ribbon_vs, None);
+                c.PSSetShader(&changing.ribbon_ps, None);
+                c.OMSetBlendState(&self.over, None, u32::MAX);
+                c.IASetIndexBuffer(&self.grid_indices, DXGI_FORMAT_R16_UINT, 0);
+                bind_vertices(c, &self.grid, size_of::<[f32; 2]>());
+                c.DrawIndexed(GRID_INDICES as u32, 0, 0);
+            } else {
+                c.Draw(3, 0);
+            }
+
+            if scene.reveal > 0.0 && over.is_none() {
                 c.IASetInputLayout(&self.ribbon_layout);
                 c.VSSetShader(&self.ribbon_vs, None);
                 c.PSSetShader(&self.ribbon_ps, None);
                 c.OMSetBlendState(&self.over, None, u32::MAX);
+                c.IASetIndexBuffer(&self.grid_indices, DXGI_FORMAT_R16_UINT, 0);
                 bind_vertices(c, &self.grid, size_of::<[f32; 2]>());
                 c.DrawIndexed(GRID_INDICES as u32, 0, 0);
-
-                if scene.particles {
-                    c.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-                    c.IASetInputLayout(&self.spark_layout);
-                    c.VSSetShader(&self.spark_vs, None);
-                    c.PSSetShader(&self.spark_ps, None);
-                    c.OMSetBlendState(&self.add, None, u32::MAX);
-                    bind_vertices(c, &self.sparks, size_of::<[f32; 3]>());
-                    c.DrawInstanced(4, SPARKS as u32, 0, 0);
-                }
+            }
+            if scene.reveal > 0.0 && scene.particles {
+                c.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+                c.IASetInputLayout(&self.spark_layout);
+                c.VSSetShader(&self.spark_vs, None);
+                c.PSSetShader(&self.spark_ps, None);
+                c.OMSetBlendState(&self.add, None, u32::MAX);
+                bind_vertices(c, &self.sparks, size_of::<[f32; 3]>());
+                c.DrawInstanced(4, SPARKS as u32, 0, 0);
             }
             c.ResolveSubresource(output, 0, &target.texture, 0, FORMAT);
         }

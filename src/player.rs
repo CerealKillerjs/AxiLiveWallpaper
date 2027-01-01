@@ -25,6 +25,7 @@ use windows::{
 
 use crate::{
     city::{self, City},
+    cycle::{self, Cycle, Stage, renderer::View},
     drift::world::{self, World, ease},
     film,
     gpu::FORMAT,
@@ -33,6 +34,7 @@ use crate::{
         widget::{self, Widget},
     },
     settings::{Background, Settings},
+    tunnel::{self, Tunnel},
     wave::{
         self,
         look::{DRIFT, ENTRANCE_MS, entrance, night, shade},
@@ -45,6 +47,9 @@ use crate::{
 /// is on screen or 0 when it failed; see `Player::error`.
 pub const WM_PLAYER: u32 = WM_APP + 1;
 
+/// Seconds that each background stays in the preview.
+const HURRY: f64 = 10.0;
+
 /// A success code of Present that the `windows` crate leaves out.
 const DXGI_STATUS_OCCLUDED: HRESULT = HRESULT(0x087A0001);
 
@@ -53,6 +58,8 @@ struct Shared {
     owner: isize,
     id: usize,
     settings: Settings,
+    /// Seconds until the background turns into the next one, or 0 to keep it.
+    turn: f64,
     wake: HANDLE,
     stop: AtomicBool,
     paused: AtomicBool,
@@ -91,12 +98,18 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn new(window: HWND, owner: HWND, id: usize, settings: Settings, place: Place) -> Result<Self> {
+    /// `hurry` shortens the wait between changes, to see them.
+    pub fn new(window: HWND, owner: HWND, id: usize, settings: Settings, place: Place, hurry: bool) -> Result<Self> {
         let shared = Arc::new(Shared {
             window: window.0 as isize,
             owner: owner.0 as isize,
             id,
             settings,
+            turn: match settings.turn {
+                0 => 0.0,
+                _ if hurry => HURRY,
+                minutes => minutes as f64 * 60.0,
+            },
             wake: unsafe { CreateEventW(None, false, false, None)? },
             stop: AtomicBool::new(false),
             paused: AtomicBool::new(false),
@@ -175,14 +188,19 @@ fn pack(size: (u32, u32)) -> u64 {
 /// The animation, which survives when the graphics driver restarts.
 enum Motion {
     Wave(Box<Spline>),
+    Tunnel(Tunnel),
     Drift(Box<World>),
     City(City),
+    /// All of them, one after another.
+    Cycle(Box<Cycle>),
 }
 
 enum Renderer {
     Wave(wave::renderer::Renderer),
+    Tunnel(film::Renderer<tunnel::Moment>),
     Drift(film::Renderer<world::Moment>),
     City(film::Renderer<city::Moment>),
+    Cycle(Box<cycle::renderer::Renderer>),
 }
 
 struct Clock {
@@ -195,23 +213,27 @@ struct Clock {
     sensors: Option<Sensors>,
 }
 
-/// Milliseconds that Deriva, the city and the monitor take to appear.
+/// Milliseconds that the monitor and any background but the wave take to appear.
 const SOFT_ENTRANCE_MS: f64 = 1600.0;
 
 impl Renderer {
     fn new(motion: &Motion) -> Result<Self> {
         Ok(match motion {
             Motion::Wave(_) => Self::Wave(wave::renderer::Renderer::new()?),
+            Motion::Tunnel(_) => Self::Tunnel(film::Renderer::new()?),
             Motion::Drift(_) => Self::Drift(film::Renderer::new()?),
             Motion::City(_) => Self::City(film::Renderer::new()?),
+            Motion::Cycle(_) => Self::Cycle(Box::new(cycle::renderer::Renderer::new()?)),
         })
     }
 
     fn device(&self) -> &ID3D11Device {
         match self {
             Self::Wave(r) => &r.device,
+            Self::Tunnel(r) => &r.device,
             Self::Drift(r) => &r.device,
             Self::City(r) => &r.device,
+            Self::Cycle(r) => &r.device,
         }
     }
 }
@@ -222,17 +244,30 @@ fn seed() -> u32 {
     now.map_or(1, |t| t.as_millis() as u32)
 }
 
+/// The colour of the monitor. `wave` is how much of the wave there is on screen.
+fn accent(settings: &Settings, wave: f64) -> widget::Accent {
+    let wave = if settings.look.month == DRIFT { 0.0 } else { wave };
+    // In steps, because each one is drawn again.
+    let k = (wave * 24.0).round() as f32 / 24.0;
+    std::array::from_fn(|i| widget::CYAN[i] + (widget::WHITE[i] - widget::CYAN[i]) * k)
+}
+
 fn run(shared: &Shared) {
+    let settings = &shared.settings;
     let mut clock = Clock {
-        motion: match shared.settings.background {
+        motion: match settings.background {
+            first if shared.turn > 0.0 => {
+                Motion::Cycle(Box::new(Cycle::new(first, shared.turn, settings.clock, seed())))
+            }
             Background::Wave => Motion::Wave(Box::default()),
-            Background::Drift => Motion::Drift(Box::new(World::new(seed(), shared.settings.clock))),
+            Background::Tunnel => Motion::Tunnel(Tunnel::new(seed())),
+            Background::Drift => Motion::Drift(Box::new(World::new(seed(), settings.clock))),
             Background::City => Motion::City(City::new(seed())),
         },
         time: 0.0,
         entrance: 0.0,
         last: None,
-        sensors: shared.settings.monitor.then(Sensors::start),
+        sensors: settings.monitor.then(Sensors::start),
     };
     let mut restarts = 0;
     loop {
@@ -285,15 +320,17 @@ fn play(shared: &Shared, clock: &mut Clock) -> Result<()> {
         },
         _ => None,
     };
-    let accent = match clock.motion {
-        Motion::Wave(_) if shared.settings.look.month != DRIFT => widget::WHITE,
-        _ => widget::CYAN,
+    let wave = |motion: &Motion| match motion {
+        Motion::Wave(_) => 1.0,
+        Motion::Cycle(cycle) => cycle.wave(),
+        _ => 0.0,
     };
+    let first = accent(&shared.settings, wave(&clock.motion));
     // Without Direct2D the background still works.
     let mut widget = clock
         .sensors
         .as_ref()
-        .and_then(|_| Widget::new(renderer.device(), accent).ok());
+        .and_then(|_| Widget::new(renderer.device(), first).ok());
     let timer = Timer::new()?;
     let mut pace = Pace::new(shared.settings.look.fps, refresh_rate(window));
     let mut deadline: Option<Instant> = None;
@@ -360,6 +397,11 @@ fn play(shared: &Shared, clock: &mut Clock) -> Result<()> {
                 };
                 renderer.draw(&scene, spline, output, pixels)?;
             }
+            (Renderer::Tunnel(renderer), Motion::Tunnel(tunnel)) => {
+                tunnel.advance(elapsed.min(0.1));
+                let fade = ease(clock.entrance / SOFT_ENTRANCE_MS);
+                renderer.draw(&tunnel.moment(fade, pixels), output, pixels, pace.period)?;
+            }
             (Renderer::Drift(renderer), Motion::Drift(world)) => {
                 world.advance(elapsed.min(0.1));
                 let fade = ease(clock.entrance / SOFT_ENTRANCE_MS);
@@ -371,9 +413,27 @@ fn play(shared: &Shared, clock: &mut Clock) -> Result<()> {
                 let moment = city.moment(night(&settings.look, hour()), fade, pixels);
                 renderer.draw(&moment, output, pixels, pace.period)?;
             }
+            (Renderer::Cycle(renderer), Motion::Cycle(cycle)) => {
+                cycle.advance(elapsed.min(0.1), hour());
+                let (fade, reveal) = match cycle.stage() {
+                    Stage::Wave => entrance(clock.entrance),
+                    _ => (ease(clock.entrance / SOFT_ENTRANCE_MS), 1.0),
+                };
+                let view = View {
+                    look: &settings.look,
+                    hour: hour(),
+                    size: pixels,
+                    period: pace.period,
+                    fade,
+                    reveal,
+                    scale: shared.dpi.load(Relaxed) as f32 / 96.0,
+                };
+                renderer.draw(cycle, &view, output)?;
+            }
             _ => unreachable!("the renderer is made for the motion"),
         }
         if let (Some(monitor), Some(sensors)) = (&mut widget, &clock.sensors) {
+            monitor.accent = accent(settings, wave(&clock.motion));
             let corner = shared.corner.load(Relaxed);
             let drawn = monitor.draw(
                 output,

@@ -13,7 +13,7 @@ int main(int argc, char **argv) {
     static char source[1 << 20];
     size_t size = fread(source, 1, sizeof source, in);
     ID3DBlob *code = NULL, *errors = NULL;
-    HRESULT hr = compile(source, size, argv[2], NULL, NULL, argv[3], argv[4],
+    HRESULT hr = compile(source, size, argv[2], NULL, D3D_COMPILE_STANDARD_FILE_INCLUDE, argv[3], argv[4],
         D3DCOMPILE_OPTIMIZATION_LEVEL3 | D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_WARNINGS_ARE_ERRORS, 0, &code, &errors);
     if (errors) fprintf(stderr, "%s\n", (char *)errors->lpVtbl->GetBufferPointer(errors));
     if (FAILED(hr)) return 1;

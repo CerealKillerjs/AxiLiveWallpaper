@@ -55,6 +55,59 @@ fn create_device(kind: D3D_DRIVER_TYPE) -> Result<(ID3D11Device, ID3D11DeviceCon
     }
 }
 
+/// A texture of `size` pixels to draw into and then read.
+pub struct Picture {
+    pub size: (u32, u32),
+    pub texture: ID3D11Texture2D,
+    pub read: ID3D11ShaderResourceView,
+}
+
+pub fn picture(device: &ID3D11Device, size: (u32, u32)) -> Result<Picture> {
+    let desc = D3D11_TEXTURE2D_DESC {
+        Width: size.0,
+        Height: size.1,
+        MipLevels: 1,
+        ArraySize: 1,
+        Format: FORMAT,
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+        BindFlags: (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE).0 as u32,
+        ..Default::default()
+    };
+    unsafe {
+        let texture = made(|o| device.CreateTexture2D(&desc, None, Some(o)))?;
+        Ok(Picture {
+            size,
+            read: made(|o| device.CreateShaderResourceView(&texture, None, Some(o)))?,
+            texture,
+        })
+    }
+}
+
+/// A table of numbers that the shaders read, rewritten whenever it changes.
+pub fn table(
+    device: &ID3D11Device,
+    size: (usize, usize),
+    format: DXGI_FORMAT,
+) -> Result<(ID3D11Texture2D, ID3D11ShaderResourceView)> {
+    let desc = D3D11_TEXTURE2D_DESC {
+        Width: size.0 as u32,
+        Height: size.1 as u32,
+        MipLevels: 1,
+        ArraySize: 1,
+        Format: format,
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+        Usage: D3D11_USAGE_DYNAMIC,
+        BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
+        CPUAccessFlags: D3D11_CPU_ACCESS_WRITE.0 as u32,
+        MiscFlags: 0,
+    };
+    unsafe {
+        let texture = made(|o| device.CreateTexture2D(&desc, None, Some(o)))?;
+        let read = made(|o| device.CreateShaderResourceView(&texture, None, Some(o)))?;
+        Ok((texture, read))
+    }
+}
+
 /// A buffer for the values that change in every frame.
 pub fn constants<T>(device: &ID3D11Device) -> Result<ID3D11Buffer> {
     made(|o| unsafe {

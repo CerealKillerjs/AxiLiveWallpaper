@@ -18,10 +18,11 @@ The installer is not signed, so Windows SmartScreen may warn you the first time.
 
 ## Use
 
-- Choose the background: **Onda**, the wave, or **Deriva**, a slow fall through fog between bars of glass that bump into each other, or **Ciudad de datos**, a flight over a city of glass blocks in fog, with data in the walls and lights along the streets.
+- Choose the background: **Onda**, the wave, **Túnel**, a slow flight inside of that wave, with threads of light that run towards you, **Deriva**, a slow fall through fog between bars of glass that bump into each other, or **Ciudad de datos**, a flight over a city of glass blocks in fog, with data in the walls and lights along the streets.
+- **Cambio automático** turns one background into the next every 15 or 30 minutes, every hour or every 3 hours, without cuts: the wave curls up into the tunnel, its threads of light gather into the bars of Deriva, the bars land and raise the city, and the roofs of the city swell until they are the wave again. The preview changes every 10 seconds, to see it.
 - For the wave, choose its colour (the one of each month, or the petrol blue of Deriva), mood and particles. The mood also sets the day and the night of the city; **Automático** follows the clock. In Deriva, **Marcar la hora con las barras** turns the bars into a clock.
 - **Mostrar CPU, GPU y RAM** adds three small frames in the top right corner with the load of the processor, the graphics card and the memory. They are off at first. They do not show the temperature of the processor, because Windows does not give it to normal programs.
-- Choose the frame rate (30, 60 or your screen's own rate) and screen. Deriva and the city draw with less detail when the graphics card is slow.
+- Choose the frame rate (30, 60 or your screen's own rate) and screen. The tunnel, Deriva and the city draw with less detail when the graphics card is slow.
 - **Vista previa** shows a preview. **Aplicar al escritorio** puts the background behind your icons.
 - Closing the window hides it in the tray. Use the tray icon to pause, stop or exit.
 - **Inicio de Windows** turns starting with Windows on or off.
@@ -45,9 +46,9 @@ rustup target add x86_64-pc-windows-gnu
 ./build.sh
 ```
 
-The program and its installer are created in `dist`. The compiled shaders are in the repository; run `shaders/build.sh` after changing `shaders/wave.hlsl`, `shaders/drift.hlsl` or `shaders/city.hlsl`.
+The program and its installer are created in `dist`. The compiled shaders are in the repository; run `shaders/build.sh` after changing `shaders/wave.hlsl`, `shaders/tunnel.hlsl`, `shaders/drift.hlsl`, `shaders/city.hlsl` or `shaders/change.hlsl`.
 
-`original/` is the TypeScript renderer that versions up to 0.2 ran in a browser. `cargo test` checks that the Rust code gives the same numbers, using values that `tests/fixtures/make.mjs` took from the 0.2.1 release. `examples/capture.rs` draws frames at fixed moments to compare them as images. `examples/drift.rs` measures Deriva and the city on each graphics card.
+`original/` is the TypeScript renderer that versions up to 0.2 ran in a browser. `cargo test` checks that the Rust code gives the same numbers, using values that `tests/fixtures/make.mjs` took from the 0.2.1 release. `examples/capture.rs` draws frames at fixed moments to compare them as images. `examples/drift.rs` measures Deriva and the city on each graphics card. `examples/cycle.rs` draws a whole round of changes on each card and reports how long each part takes and any jump between frames.
 
 ## Credits
 

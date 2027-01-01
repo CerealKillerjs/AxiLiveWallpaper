@@ -1,9 +1,14 @@
 // Draws Deriva: a slow fall through fog between bars of glass. Compile it with build.sh.
-// uv goes from the top left corner. In R: width, height, time and grain. C: camera. O.x: fade.
+// uv goes from the top left corner. In R: width, height, time and grain. C: camera. O: fade, and how much of
+// the blur is missing.
 // S.xy: size of the target. B: four rows per bar, centre + light and three axes + half sizes.
 // T: wakes of the lights, on screen. L: lights + strength. P: how far each bar has taken shape
 // and the square of its radius.
+// change.hlsl also uses what is not inside of #ifndef CHANGE, and tunnel.hlsl only the void.
+#ifndef CHANGE
 cbuffer Moment : register(b0) { float4 R, C, O, S, B[48], T[40], L[5], P[12]; };
+#define HAZE_TIME R.z
+#endif
 Texture2D A : register(t0);
 Texture2D D : register(t1);
 SamplerState smooth_clamp : register(s0);
@@ -21,7 +26,7 @@ float noise(float2 p){
 
 /* The void: a pale haze ahead, petrol blue around it. */
 float3 haze(float3 d){
-  float t=R.z;
+  float t=HAZE_TIME;
   float2 q=d.xy/(abs(d.z)+0.6);
   float r=dot(q-float2(0.10,-0.06),q-float2(0.10,-0.06));
   float f=noise(q*2.3+float2(t*0.021,-t*0.013))*0.65+noise(q*5.1-float2(t*0.017,t*0.024))*0.35;
@@ -39,6 +44,7 @@ float3 haze(float3 d){
   return c;
 }
 
+#ifndef TUNNEL
 /* What glass sees: the void plus fluorescent panels that are never in view. */
 float3 studio(float3 d,float3 p){
   float3 c=haze(d);
@@ -124,7 +130,9 @@ float3 glass(int id,float3 o,float3 d,float3 p,float3 lp,float3 ld){
 
 /* Fog far away, and nothing left just before the bar reaches us. */
 float veilAt(float z){return exp(-sq(z*0.072))*smoothstep(1.0,4.6,z);}
+#endif
 
+#ifndef CHANGE
 /* Colour, and in alpha how much to blur. */
 float4 sceneAt(float2 uv){
   float2 q=(uv-0.5)*float2(R.x/R.y,1.0)*1.24*clamp(1.25*R.y/R.x,1.0,1.9);
@@ -166,7 +174,7 @@ float4 sceneAt(float2 uv){
   float blur=id>=0?clamp(abs(1.0/depth-1.0/8.5)*5.2,0.10*coarse(),1.0):0.22;
   /* A bar takes shape out of a blur. */
   if(depth>8.5)blur=lerp(0.40,blur,seen);
-  return float4(min(c,float3(6.0,6.0,6.0)),lerp(0.22,blur,clamp(veil*40.0,0.0,1.0)));
+  return float4(min(c,float3(6.0,6.0,6.0)),lerp(0.22,blur,clamp(veil*40.0,0.0,1.0))*(1.0-O.y));
 }
 
 /* Two looks per pixel smooth the thin lines inside the glass. */
@@ -239,3 +247,4 @@ float4 DriftLensLightPS(float4 p : SV_Position) : SV_Target { return passLens(p.
 float4 DriftBloomXPS(float4 p : SV_Position) : SV_Target { return passBloom(p.xy / S.xy, float2(1.3 / S.x, 0)); }
 float4 DriftBloomYPS(float4 p : SV_Position) : SV_Target { return passBloom(p.xy / S.xy, float2(0, 1.3 / S.y)); }
 float4 DriftFinalPS(float4 p : SV_Position) : SV_Target { return passFinal(p.xy / S.xy, p.xy); }
+#endif

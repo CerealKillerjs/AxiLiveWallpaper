@@ -105,7 +105,9 @@ impl Wallpaper {
     }
 
     fn play(&mut self, canvas: HWND, owner: HWND, place: Place) -> Result<(), String> {
-        let player = Player::new(canvas, owner, self.id, self.settings, place).map_err(|e| e.message())?;
+        // Nobody waits half an hour in front of the preview.
+        let hurry = self.layer.is_none();
+        let player = Player::new(canvas, owner, self.id, self.settings, place, hurry).map_err(|e| e.message())?;
         self.player = Some(player);
         Ok(())
     }

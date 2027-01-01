@@ -1,5 +1,5 @@
-//! Draws Deriva and the data city with Direct3D 11: the scene, its depth of field, a glow and the
-//! film grain.
+//! Draws the tunnel, Deriva and the data city with Direct3D 11: the scene, its depth of field, a glow
+//! and the film grain.
 
 mod meter;
 
@@ -30,6 +30,10 @@ pub trait Moment: Copy {
     const SCENES: &[&[u8]];
     /// From the finest to the lightest.
     const DETAILS: &[Detail];
+    /// It has depth of field.
+    const LENS: bool = true;
+    /// The last step.
+    const LAST: &[u8] = shader!("DriftFinalPS");
     /// The size of the texture being drawn goes here.
     fn target(&mut self) -> &mut [f32; 4];
 }
@@ -46,7 +50,7 @@ struct Target {
 struct Targets {
     size: (u32, u32),
     scene: Target,
-    lens: Target,
+    lens: Option<Target>,
     glow: [Target; 2],
 }
 
@@ -64,12 +68,17 @@ pub struct Renderer<M> {
     pub context: ID3D11DeviceContext,
     pass: Pass,
     constants: ID3D11Buffer,
+    sampler: ID3D11SamplerState,
+    /// Mixes with what is already there, as the blend factor says.
+    mix: ID3D11BlendState,
     targets: Option<Targets>,
     /// Index in `M::DETAILS`.
     detail: usize,
     meter: Meter,
     /// It has checked its speed at least once with this detail.
     settled: bool,
+    /// It has measured at least once.
+    known: bool,
     /// Milliseconds the graphics card took per frame, the last time it was measured.
     pub time: f64,
     moment: PhantomData<M>,
@@ -98,21 +107,20 @@ impl<M: Moment> Renderer<M> {
                 scene: M::SCENES.iter().map(|code| pixel(code)).collect::<Result<_>>()?,
                 lens: [pixel(shader!("DriftLensLightPS"))?, pixel(shader!("DriftLensPS"))?],
                 glow: [pixel(shader!("DriftBloomXPS"))?, pixel(shader!("DriftBloomYPS"))?],
-                last: pixel(shader!("DriftFinalPS"))?,
+                last: pixel(M::LAST)?,
             };
             let constants = gpu::constants::<M>(d)?;
             let sampler = gpu::linear_sampler(d)?;
-            context.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-            context.VSSetShader(&pass.vertex, None);
-            context.PSSetConstantBuffers(0, Some(&[Some(constants.clone())]));
-            context.PSSetSamplers(0, Some(&[Some(sampler)]));
             Ok(Self {
                 meter: Meter::new(d)?,
                 pass,
                 constants,
+                sampler,
+                mix: mixing(d)?,
                 targets: None,
                 detail: 0,
                 settled: false,
+                known: false,
                 time: 0.0,
                 moment: PhantomData,
                 device,
@@ -126,48 +134,97 @@ impl<M: Moment> Renderer<M> {
         self.detail
     }
 
+    /// Starts from the detail of another scene, unless this one already knows its own.
+    pub fn start_from(&mut self, detail: usize) {
+        if !self.known && self.targets.is_none() {
+            self.detail = detail.min(M::DETAILS.len() - 1);
+        }
+    }
+
+    /// Gives back the memory of the textures until the next draw.
+    pub fn release(&mut self) {
+        if self.targets.take().is_some() {
+            self.meter.restart();
+        }
+    }
+
+    /// Draws once in a corner of the memory, so that the graphics card has everything ready.
+    pub fn warm_up(&mut self, moment: &M) -> Result<()> {
+        let size = (16, 16);
+        let output = gpu::picture(&self.device, size)?.texture;
+        for scene in 0..M::SCENES.len() {
+            self.detail = M::DETAILS.iter().position(|d| d.scene == scene).unwrap_or(0);
+            self.targets = None;
+            self.draw(moment, &output, size, 1.0)?;
+        }
+        self.detail = 0;
+        self.release();
+        Ok(())
+    }
+
     /// Draws one frame into `output`, a texture of `size` pixels. `period` is the time between
     /// frames in seconds, to choose a detail that this graphics card can afford.
     pub fn draw(&mut self, moment: &M, output: &ID3D11Texture2D, size: (u32, u32), period: f64) -> Result<()> {
+        self.draw_over(moment, 1.0, output, size, period)
+    }
+
+    /// The same over what `output` already has, which shows through unless `shown` is 1.
+    pub fn draw_over(
+        &mut self,
+        moment: &M,
+        shown: f64,
+        output: &ID3D11Texture2D,
+        size: (u32, u32),
+        period: f64,
+    ) -> Result<()> {
         self.choose_detail(period * 1000.0 * SHARE);
         let detail = &M::DETAILS[self.detail];
         if self.targets.as_ref().is_none_or(|t| t.size != size) {
             // Free the old ones first, so both never take up memory at once.
             self.targets = None;
-            self.targets = Some(Targets::new(&self.device, size, detail.divide)?);
+            self.targets = Some(Targets::new(&self.device, size, detail.divide, M::LENS)?);
         }
         let view = made(|o| unsafe { self.device.CreateRenderTargetView(output, None, Some(o)) })?;
         self.meter.begin(&self.context);
+        unsafe {
+            // Other renderers may share the device.
+            let c = &self.context;
+            c.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            c.IASetInputLayout(None);
+            c.VSSetShader(&self.pass.vertex, None);
+            c.PSSetConstantBuffers(0, Some(&[Some(self.constants.clone())]));
+            c.PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
+            c.RSSetState(None);
+            c.OMSetBlendState(None, None, u32::MAX);
+        }
         let t = self.targets.as_ref().unwrap();
-        let steps = [
-            (
-                &self.pass.scene[detail.scene],
-                &t.scene.view,
-                t.scene.size,
-                [None, None],
-            ),
+        let seen = t.lens.as_ref().unwrap_or(&t.scene);
+        let scene = (
+            &self.pass.scene[detail.scene],
+            &t.scene.view,
+            t.scene.size,
+            [None, None],
+        );
+        let lens = t.lens.as_ref().map(|lens| {
             (
                 &self.pass.lens[detail.fine as usize],
-                &t.lens.view,
-                t.lens.size,
+                &lens.view,
+                lens.size,
                 [Some(&t.scene), None],
-            ),
-            (
-                &self.pass.glow[0],
-                &t.glow[0].view,
-                t.glow[0].size,
-                [Some(&t.lens), None],
-            ),
+            )
+        });
+        let rest = [
+            (&self.pass.glow[0], &t.glow[0].view, t.glow[0].size, [Some(seen), None]),
             (
                 &self.pass.glow[1],
                 &t.glow[1].view,
                 t.glow[1].size,
                 [Some(&t.glow[0]), None],
             ),
-            (&self.pass.last, &view, size, [Some(&t.lens), Some(&t.glow[1])]),
+            (&self.pass.last, &view, size, [Some(seen), Some(&t.glow[1])]),
         ];
         let c = &self.context;
-        for (shader, to, (w, h), from) in steps {
+        for (shader, to, (w, h), from) in [scene].into_iter().chain(lens).chain(rest) {
             let mut moment = *moment;
             *moment.target() = [w as f32, h as f32, 0.0, 0.0];
             unsafe {
@@ -183,6 +240,9 @@ impl<M: Moment> Renderer<M> {
                     ..Default::default()
                 }]));
                 c.PSSetShader(shader, None);
+                if shown < 1.0 && to == &view {
+                    c.OMSetBlendState(&self.mix, Some(&[shown as f32; 4]), u32::MAX);
+                }
                 c.Draw(3, 0);
             }
         }
@@ -198,6 +258,7 @@ impl<M: Moment> Renderer<M> {
             return;
         };
         self.time = time;
+        self.known = true;
         let last = M::DETAILS.len() - 1;
         let wanted = match time / budget {
             r if r > 5.0 => self.detail + 3,
@@ -217,8 +278,23 @@ impl<M: Moment> Renderer<M> {
     }
 }
 
+fn mixing(device: &ID3D11Device) -> Result<ID3D11BlendState> {
+    let mut desc = D3D11_BLEND_DESC::default();
+    desc.RenderTarget[0] = D3D11_RENDER_TARGET_BLEND_DESC {
+        BlendEnable: true.into(),
+        SrcBlend: D3D11_BLEND_BLEND_FACTOR,
+        DestBlend: D3D11_BLEND_INV_BLEND_FACTOR,
+        BlendOp: D3D11_BLEND_OP_ADD,
+        SrcBlendAlpha: D3D11_BLEND_ONE,
+        DestBlendAlpha: D3D11_BLEND_ZERO,
+        BlendOpAlpha: D3D11_BLEND_OP_ADD,
+        RenderTargetWriteMask: D3D11_COLOR_WRITE_ENABLE_ALL.0 as u8,
+    };
+    made(|o| unsafe { device.CreateBlendState(&desc, Some(o)) })
+}
+
 impl Targets {
-    fn new(device: &ID3D11Device, size: (u32, u32), divide: u32) -> Result<Self> {
+    fn new(device: &ID3D11Device, size: (u32, u32), divide: u32, lens: bool) -> Result<Self> {
         let target = |divide: u32| -> Result<Target> {
             let size = (size.0.div_ceil(divide), size.1.div_ceil(divide));
             let desc = D3D11_TEXTURE2D_DESC {
@@ -243,7 +319,7 @@ impl Targets {
         Ok(Self {
             size,
             scene: target(divide)?,
-            lens: target(divide)?,
+            lens: if lens { Some(target(divide)?) } else { None },
             glow: [target(8)?, target(8)?],
         })
     }

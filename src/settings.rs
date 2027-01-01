@@ -17,6 +17,7 @@ use crate::{
 pub enum Background {
     #[default]
     Wave,
+    Tunnel,
     Drift,
     City,
 }
@@ -24,6 +25,8 @@ pub enum Background {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
     pub background: Background,
+    /// Minutes until the background turns into the next one, or 0 to keep it.
+    pub turn: u32,
     /// The bars of Deriva tell the hour.
     pub clock: bool,
     /// A card with the load of the processor, the graphics card and the memory.
@@ -40,6 +43,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             background: Background::Wave,
+            turn: 0,
             clock: false,
             monitor: false,
             look: Look {
@@ -79,7 +83,7 @@ impl Settings {
 
     fn json(&self) -> String {
         format!(
-            r#"{{"month":{},"environment":"{}","fps":{},"particles":{},"allScreens":{},"autoPause":{},"applyOnLogin":{},"background":"{}","clock":{},"monitor":{}}}"#,
+            r#"{{"month":{},"environment":"{}","fps":{},"particles":{},"allScreens":{},"autoPause":{},"applyOnLogin":{},"background":"{}","clock":{},"monitor":{},"turn":{}}}"#,
             self.look.month,
             ENVIRONMENTS[self.look.environment],
             self.look.fps,
@@ -89,11 +93,13 @@ impl Settings {
             self.apply_on_login,
             match self.background {
                 Background::Wave => "wave",
+                Background::Tunnel => "tunnel",
                 Background::Drift => "drift",
                 Background::City => "city",
             },
             self.clock,
             self.monitor,
+            self.turn,
         )
     }
 
@@ -117,10 +123,12 @@ impl Settings {
         let environment = fields.get("environment").map(|v| v.trim_matches('"'));
         Self {
             background: match fields.get("background") {
+                Some(&"\"tunnel\"") => Background::Tunnel,
                 Some(&"\"drift\"") => Background::Drift,
                 Some(&"\"city\"") => Background::City,
                 _ => Background::Wave,
             },
+            turn: number("turn").map_or(default.turn, |m| m.clamp(0, 24 * 60) as u32),
             clock: flag("clock", default.clock),
             monitor: flag("monitor", default.monitor),
             look: Look {
@@ -218,6 +226,7 @@ mod tests {
     fn reads_what_it_writes() {
         let settings = Settings {
             background: Background::Drift,
+            turn: 30,
             clock: true,
             monitor: true,
             look: Look {
@@ -230,7 +239,12 @@ mod tests {
             auto_pause: false,
             apply_on_login: false,
         };
-        for background in [Background::Wave, Background::Drift, Background::City] {
+        for background in [
+            Background::Wave,
+            Background::Tunnel,
+            Background::Drift,
+            Background::City,
+        ] {
             let settings = Settings { background, ..settings };
             assert_eq!(Settings::parse(&settings.json()), settings);
         }
