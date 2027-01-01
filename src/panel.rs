@@ -39,7 +39,7 @@ type Tones = [COLORREF; 4];
 const PLAIN: Tones = [rgb(44, 56, 74), rgb(52, 67, 88), rgb(119, 136, 163), rgb(15, 19, 26)];
 const ACCENT: Tones = [rgb(32, 92, 144), rgb(38, 110, 172), rgb(107, 157, 202), rgb(11, 31, 49)];
 
-const BACKGROUNDS: [&str; 2] = ["Onda", "Deriva"];
+const BACKGROUNDS: [&str; 3] = ["Onda", "Deriva", "Ciudad de datos"];
 const COLORS: [&str; 13] = [
     "Enero",
     "Febrero",
@@ -55,6 +55,8 @@ const COLORS: [&str; 13] = [
     "Diciembre",
     "Deriva (azul petróleo)",
 ];
+/// The city only has the first ones.
+const CITY_MOMENTS: usize = 5;
 const MOMENTS: [&str; 12] = [
     "Automático",
     "Amanecer",
@@ -264,7 +266,7 @@ impl Panel {
     fn create_controls(&self) {
         let label = |id, text: &str| self.control(w!("STATIC"), text, SS_NOPREFIX, id);
         label(TITLE, "AXI   /   LIVE WALLPAPER");
-        label(SUBTITLE, "Onda y Deriva · Direct3D 11 · entorno local");
+        label(SUBTITLE, "Onda, Deriva y Ciudad de datos · Direct3D 11 · entorno local");
         let row = |i: i32, text: &str| label(LABELS + i, text);
 
         let look = &self.loaded.look;
@@ -321,20 +323,36 @@ impl Panel {
     }
 
     fn background(&self) -> Background {
-        if self.selected(BACKGROUND) == 1 {
-            Background::Drift
-        } else {
-            Background::Wave
+        match self.selected(BACKGROUND) {
+            1 => Background::Drift,
+            2 => Background::City,
+            _ => Background::Wave,
         }
     }
 
     /// Only the options of the chosen background can change.
     fn enable_options(&self) {
-        let wave = self.background() == Background::Wave;
-        for id in [MONTH, MOMENT, PARTICLES] {
-            self.enable(id, wave);
+        let background = self.background();
+        let wave = background == Background::Wave;
+        self.enable(MONTH, wave);
+        self.enable(MOMENT, background != Background::Drift);
+        self.enable(PARTICLES, wave);
+        self.enable(CLOCK, background == Background::Drift);
+
+        let moments = match background {
+            Background::City => &MOMENTS[..CITY_MOMENTS],
+            _ => &MOMENTS[..],
+        };
+        if self.send(MOMENT, CB_GETCOUNT, 0, 0) as usize != moments.len() {
+            let selected = self.selected(MOMENT);
+            self.send(MOMENT, CB_RESETCONTENT, 0, 0);
+            for item in moments {
+                with_wide(item, |t| self.send(MOMENT, CB_ADDSTRING, 0, t.0 as isize));
+            }
+            // What the city does not have becomes automatic.
+            let selected = if selected < moments.len() { selected } else { 0 };
+            self.send(MOMENT, CB_SETCURSEL, selected, 0);
         }
-        self.enable(CLOCK, !wave);
     }
 
     fn control(&self, class: PCWSTR, text: &str, style: u32, id: i32) -> HWND {

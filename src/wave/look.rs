@@ -70,8 +70,8 @@ pub struct Shade {
     pub fresnel_scale: f64,
 }
 
-/// `hour` is the local time, with minutes as a fraction.
-pub fn shade(look: &Look, hour: f64) -> Shade {
+/// The environment for this hour, and how much of the night there is in it, from 0 to 1.
+fn environment(look: &Look, hour: f64) -> (&'static str, f64) {
     // Dawn is 4 to 6 and dusk 18 to 20.
     let night_blend = match hour {
         h if !(4.0..20.0).contains(&h) => 1.0,
@@ -93,6 +93,17 @@ pub fn shade(look: &Look, hour: f64) -> Shade {
         "yoake" | "higure" => night_blend,
         _ => 0.0,
     };
+    (environment, blend)
+}
+
+/// How much of the night there is for a background with only day and night, from 0 to 1.
+pub fn night(look: &Look, hour: f64) -> f64 {
+    environment(look, hour).1
+}
+
+/// `hour` is the local time, with minutes as a fraction.
+pub fn shade(look: &Look, hour: f64) -> Shade {
+    let (environment, blend) = environment(look, hour);
     let [day, night] = &MONTHS[look.month as usize - 1];
     let mix = |a: f64, b: f64| a * (1.0 - blend) + b * blend;
     let mix3 = |a: &[f64; 3], b: &[f64; 3]| std::array::from_fn(|i| mix(a[i], b[i]));
