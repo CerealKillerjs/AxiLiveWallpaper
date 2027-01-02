@@ -22,6 +22,13 @@ fn main() -> std::process::ExitCode {
         };
     }
 
+    if has(axi::lights::aura::ARGUMENT) {
+        return match axi::lights::aura::keep() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
+        };
+    }
+
     let in_tray = has("--tray");
     let alert = |text, icon| unsafe { MessageBoxW(None, text, w!("AXI"), MB_OK | icon) };
     unsafe {
