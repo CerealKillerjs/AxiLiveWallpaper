@@ -13,6 +13,7 @@ use windows::{
 
 use crate::{
     APP, desktop, instance,
+    lights::aura,
     player::WM_PLAYER,
     settings::{self, Background, Settings},
     wallpaper::{WM_PREVIEW_CLOSED, Wallpaper},
@@ -95,17 +96,18 @@ const SCREEN: i32 = 105;
 const PARTICLES: i32 = 106;
 const CLOCK: i32 = 107;
 const MONITOR: i32 = 108;
-const AUTO_PAUSE: i32 = 109;
-const STARTUP: i32 = 110;
+const LIGHTS: i32 = 109;
+const AUTO_PAUSE: i32 = 110;
+const STARTUP: i32 = 111;
 /// Rows of the panel, and how many of them are lists.
-const ROWS: i32 = 11;
+const ROWS: i32 = 12;
 const LISTS: i32 = 6;
-const PREVIEW: i32 = 111;
-const APPLY: i32 = 112;
-const STOP: i32 = 113;
-const PAUSE: i32 = 114;
-const HIDE: i32 = 115;
-const EXIT: i32 = 116;
+const PREVIEW: i32 = 112;
+const APPLY: i32 = 113;
+const STOP: i32 = 114;
+const PAUSE: i32 = 115;
+const HIDE: i32 = 116;
+const EXIT: i32 = 117;
 const STATUS: i32 = 120;
 const SUBTITLE: i32 = 121;
 const TITLE: i32 = 122;
@@ -212,7 +214,7 @@ impl Panel {
                 left: 0,
                 top: 0,
                 right: panel.px(500),
-                bottom: panel.px(620),
+                bottom: panel.px(650),
             };
             let _ = AdjustWindowRectExForDpi(&mut r, style, false, WS_EX_CONTROLPARENT, dpi as u32);
             center(window, &mut r);
@@ -313,9 +315,11 @@ impl Panel {
         self.check(CLOCK, "Marcar la hora con las barras", self.loaded.clock);
         row(8, "Monitor");
         self.check(MONITOR, "Mostrar CPU, GPU y RAM", self.loaded.monitor);
-        row(9, "Rendimiento en juegos");
+        row(9, "Luces del PC");
+        self.check(LIGHTS, "Llevar los colores a los LED", self.loaded.lights);
+        row(10, "Rendimiento en juegos");
         self.check(AUTO_PAUSE, "Pausar en pantalla completa", self.loaded.auto_pause);
-        row(10, "Inicio de Windows");
+        row(11, "Inicio de Windows");
         self.check(
             STARTUP,
             "Abrir en la bandeja al iniciar sesión",
@@ -459,18 +463,18 @@ impl Panel {
             }
         }
         for (id, x, y, w) in [
-            (PREVIEW, 24, 449, 140),
-            (APPLY, 174, 449, 190),
-            (STOP, 374, 449, 102),
-            (PAUSE, 24, 497, 180),
-            (HIDE, 215, 497, 150),
-            (EXIT, 374, 497, 102),
+            (PREVIEW, 24, 479, 140),
+            (APPLY, 174, 479, 190),
+            (STOP, 374, 479, 102),
+            (PAUSE, 24, 527, 180),
+            (HIDE, 215, 527, 150),
+            (EXIT, 374, 527, 102),
         ] {
             set_font(id, fonts.text);
             place(id, px(x), px(y), px(w), px(36));
         }
         set_font(STATUS, fonts.text);
-        place(STATUS, px(24) + pad, px(552), px(450) - pad, px(56));
+        place(STATUS, px(24) + pad, px(582), px(450) - pad, px(56));
         let _ = unsafe { InvalidateRect(Some(self.window), None, true) };
     }
 
@@ -756,6 +760,7 @@ impl Panel {
             turn: self.turn(),
             clock: self.checked(CLOCK),
             monitor: self.checked(MONITOR),
+            lights: self.checked(LIGHTS),
             look: Look {
                 month: self.selected(MONTH) as u32 + 1,
                 environment: self.selected(MOMENT).min(ENVIRONMENTS.len() - 1),
@@ -778,6 +783,11 @@ impl Panel {
         }
         drop(wave);
         self.update_buttons();
+    }
+
+    /// Armoury Crate leaves the lights alone while the wallpaper on the desktop uses them.
+    fn settle_lights(&self) {
+        aura::hold(self.wallpaper.borrow().as_ref().is_some_and(|w| w.lights()));
     }
 
     fn set_starting(&self, id: Option<usize>) {
@@ -832,6 +842,7 @@ impl Panel {
             }
             Err(reason) => self.not_started(&reason),
         }
+        self.settle_lights();
     }
 
     fn not_started(&self, reason: &str) {
@@ -872,6 +883,7 @@ impl Panel {
             let reason = slot.borrow().as_ref().map(|w| w.error()).unwrap_or_default();
             let starting = self.starting.get() == Some(id);
             self.close(slot);
+            self.settle_lights();
             if starting {
                 self.not_started(&reason);
             } else {
@@ -884,6 +896,7 @@ impl Panel {
     fn stop(&self, remember: bool) {
         self.close(&self.preview);
         self.close(&self.wallpaper);
+        self.settle_lights();
         if remember {
             self.cancel_startup();
             self.status("Detenido · el fondo original se mantiene.");
@@ -917,6 +930,7 @@ impl Panel {
         };
         if let Err(reason) = result {
             self.close(&self.wallpaper);
+            self.settle_lights();
             self.status(&reason);
         }
     }
@@ -1040,7 +1054,7 @@ impl Panel {
                 let info = unsafe { &mut *(lparam.0 as *mut MINMAXINFO) };
                 info.ptMinTrackSize = POINT {
                     x: self.px(516),
-                    y: self.px(655),
+                    y: self.px(685),
                 };
                 return done;
             }

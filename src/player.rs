@@ -29,6 +29,7 @@ use crate::{
     drift::world::{self, World, ease},
     film,
     gpu::FORMAT,
+    lights::{Lights, eye::Eye},
     monitor::{
         sensors::Sensors,
         widget::{self, Widget},
@@ -211,6 +212,7 @@ struct Clock {
     entrance: f64,
     last: Option<Instant>,
     sensors: Option<Sensors>,
+    lights: Option<Lights>,
 }
 
 /// Milliseconds that the monitor and any background but the wave take to appear.
@@ -268,6 +270,7 @@ fn run(shared: &Shared) {
         entrance: 0.0,
         last: None,
         sensors: settings.monitor.then(Sensors::start),
+        lights: settings.lights.then(Lights::start),
     };
     let mut restarts = 0;
     loop {
@@ -331,6 +334,7 @@ fn play(shared: &Shared, clock: &mut Clock) -> Result<()> {
         .sensors
         .as_ref()
         .and_then(|_| Widget::new(renderer.device(), first).ok());
+    let mut eye: Option<Eye> = None;
     let timer = Timer::new()?;
     let mut pace = Pace::new(shared.settings.look.fps, refresh_rate(window));
     let mut deadline: Option<Instant> = None;
@@ -431,6 +435,15 @@ fn play(shared: &Shared, clock: &mut Clock) -> Result<()> {
                 renderer.draw(cycle, &view, output)?;
             }
             _ => unreachable!("the renderer is made for the motion"),
+        }
+        // Before the monitor, which is not part of the background.
+        if let Some(lights) = &clock.lights {
+            if eye.as_ref().is_none_or(|e| e.size() != pixels) {
+                eye = Eye::new(renderer.device(), pixels).ok();
+            }
+            if let Some(frame) = eye.as_mut().and_then(|e| e.look(output)) {
+                lights.show(frame);
+            }
         }
         if let (Some(monitor), Some(sensors)) = (&mut widget, &clock.sensors) {
             monitor.accent = accent(settings, wave(&clock.motion));

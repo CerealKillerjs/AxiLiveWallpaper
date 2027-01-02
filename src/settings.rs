@@ -31,6 +31,8 @@ pub struct Settings {
     pub clock: bool,
     /// A card with the load of the processor, the graphics card and the memory.
     pub monitor: bool,
+    /// The lights of the computer take the colours of the wallpaper.
+    pub lights: bool,
     /// The wave, the moment of the day also for the city, and the frame rate of any background.
     pub look: Look,
     pub all_screens: bool,
@@ -46,6 +48,7 @@ impl Default for Settings {
             turn: 0,
             clock: false,
             monitor: false,
+            lights: false,
             look: Look {
                 month: 9,
                 environment: 4,
@@ -83,7 +86,7 @@ impl Settings {
 
     fn json(&self) -> String {
         format!(
-            r#"{{"month":{},"environment":"{}","fps":{},"particles":{},"allScreens":{},"autoPause":{},"applyOnLogin":{},"background":"{}","clock":{},"monitor":{},"turn":{}}}"#,
+            r#"{{"month":{},"environment":"{}","fps":{},"particles":{},"allScreens":{},"autoPause":{},"applyOnLogin":{},"background":"{}","clock":{},"monitor":{},"turn":{},"lights":{}}}"#,
             self.look.month,
             ENVIRONMENTS[self.look.environment],
             self.look.fps,
@@ -100,6 +103,7 @@ impl Settings {
             self.clock,
             self.monitor,
             self.turn,
+            self.lights,
         )
     }
 
@@ -131,6 +135,7 @@ impl Settings {
             turn: number("turn").map_or(default.turn, |m| m.clamp(0, 24 * 60) as u32),
             clock: flag("clock", default.clock),
             monitor: flag("monitor", default.monitor),
+            lights: flag("lights", default.lights),
             look: Look {
                 month: number("month").map_or(default.look.month, |m| m.clamp(1, DRIFT as i32) as u32),
                 environment: ENVIRONMENTS
@@ -229,6 +234,7 @@ mod tests {
             turn: 30,
             clock: true,
             monitor: true,
+            lights: true,
             look: Look {
                 month: DRIFT,
                 environment: 0,

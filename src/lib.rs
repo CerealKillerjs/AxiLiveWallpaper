@@ -7,6 +7,7 @@ pub mod desktop;
 pub mod drift;
 pub mod film;
 pub mod gpu;
+pub mod lights;
 pub mod monitor;
 pub mod panel;
 pub mod player;

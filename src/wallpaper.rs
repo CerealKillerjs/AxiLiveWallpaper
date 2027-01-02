@@ -74,6 +74,11 @@ impl Wallpaper {
     }
 
     pub fn preview(owner: HWND, id: usize, settings: Settings) -> Result<Box<Self>, String> {
+        // The lights follow the desktop, and two waves would fight for them.
+        let settings = Settings {
+            lights: false,
+            ..settings
+        };
         let dpi = unsafe { GetDpiForWindow(owner) }.max(96) as i32;
         let mut r = RECT {
             left: 0,
@@ -110,6 +115,11 @@ impl Wallpaper {
         let player = Player::new(canvas, owner, self.id, self.settings, place, hurry).map_err(|e| e.message())?;
         self.player = Some(player);
         Ok(())
+    }
+
+    /// It takes its colours to the lights of the computer.
+    pub fn lights(&self) -> bool {
+        self.settings.lights
     }
 
     fn player(&self) -> &Player {
